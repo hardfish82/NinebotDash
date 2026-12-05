@@ -4,6 +4,7 @@
 // Modified 2026-12-04 by chang797 for upstream review.
 
 #if os(iOS)
+import AVFoundation
 import CoreGraphics
 import Darwin
 import Foundation
@@ -506,11 +507,12 @@ private final class RenderPipeline {
                 || navStatusNow == .navigating
                 || navStatusNow == .rerouting
             let fullScreenMap = curTheme.capabilities.usesFullScreenMap
+            let clearMap = curTheme == .crimsonVisor
             let effectiveSimpleNav = curSimpleNav && !fullScreenMap
             let wantsMapTiles = curTheme.capabilities.usesMapBackdrop
                 && (fullScreenMap || (navSessionActive && !effectiveSimpleNav && curDarkMap))
             if wantsMapTiles, let tileGcj = tileQueryGcj, !curAmapKey.isEmpty {
-                let tileStyle: MapTileStyleMode = (fullScreenMap && curTheme.isLightAppearance)
+                let tileStyle: MapTileStyleMode = (clearMap || (fullScreenMap && curTheme.isLightAppearance))
                     ? .originalDaylight
                     : .darkCockpit
                 let tile = tileProcessor.resolveTile(
@@ -519,7 +521,7 @@ private final class RenderPipeline {
                     enabled: true,
                     uptime: now,
                     styleMode: tileStyle,
-                    fullScreenCoverage: fullScreenMap
+                    fullScreenCoverage: fullScreenMap || clearMap
                 )
                 renderer.setDynamicMapBackdrop(tile?.image)
                 if let tile {
@@ -1396,6 +1398,16 @@ final class DashboardController: ObservableObject {
             }
         }
     }
+    @Published var navVoiceEnabled: Bool = false {
+        didSet {
+            UserDefaults.standard.set(navVoiceEnabled, forKey: "nd_nav_voice")
+            if !navVoiceEnabled { stopNavigationVoice() }
+        }
+    }
+
+    private var navVoiceGuidance = NavigationVoiceGuidance()
+    private var navSpeechSynthesizer: AVSpeechSynthesizer?
+
     @Published var navSimpleModeEnabled: Bool = false {
         didSet {
             UserDefaults.standard.set(navSimpleModeEnabled, forKey: "nd_nav_simple_mode")
@@ -3398,7 +3410,14 @@ final class DashboardController: ObservableObject {
         }
         pipeline.onNavigationHUDChanged = { [weak self] hud in
             Task { @MainActor in
-                self?.navHUDState = hud
+                guard let self else { return }
+                self.navHUDState = hud
+                guard self.navVoiceEnabled, !self.isDemoMode,
+                      self.navEngine.currentRouteRevision == hud.voiceRouteRevision,
+                      self.navEngine.currentStatus == hud.status else { return }
+                if let prompt = self.navVoiceGuidance.nextPrompt(for: hud) {
+                    self.speakNavigationPrompt(prompt)
+                }
             }
         }
         pipeline.onNavigationArrived = { [weak self] destinationName in
@@ -3551,6 +3570,7 @@ final class DashboardController: ObservableObject {
         if d.object(forKey: "nd_nav_simple_mode") != nil {
             navSimpleModeEnabled = d.bool(forKey: "nd_nav_simple_mode")
         }
+        navVoiceEnabled = d.bool(forKey: "nd_nav_voice")
         if let data = d.data(forKey: "nd_nav_recent_pois"),
            let decoded = try? JSONDecoder().decode([NavigationPOI].self, from: data) {
             // Strip any legacy search-time straight-line distance from recent entries
@@ -3764,6 +3784,7 @@ final class DashboardController: ObservableObject {
         navInfoMessage = nil
         isPlanningNavRoute = true
         isReroutingInFlight = false
+        stopNavigationVoice()
         navEngine.markPlanning(destinationName: poi.name, mode: mode)
         navHUDState = NavigationHUDState(status: .planning, travelMode: mode, destinationName: poi.name)
         if autoSwitchTheme {
@@ -3820,6 +3841,7 @@ final class DashboardController: ObservableObject {
     }
 
     func stopNavigation() {
+        stopNavigationVoice()
         navSessionID &+= 1
         navRouteRequestID &+= 1
         activeRouteTask?.cancel()
@@ -3835,12 +3857,41 @@ final class DashboardController: ObservableObject {
         appendLog("已结束高德骑行导航", category: "NAV")
     }
 
+    private func speakNavigationPrompt(_ text: String) {
+        guard let voice = AVSpeechSynthesisVoice(language: "zh-CN") else {
+            navErrorMessage = "导航语音不可用，请检查系统中文语音"
+            return
+        }
+        let synthesizer: AVSpeechSynthesizer
+        if let existing = navSpeechSynthesizer {
+            synthesizer = existing
+        } else {
+            synthesizer = AVSpeechSynthesizer()
+            synthesizer.usesApplicationAudioSession = false
+            navSpeechSynthesizer = synthesizer
+        }
+        let utterance = AVSpeechUtterance(string: text)
+        utterance.voice = voice
+        synthesizer.stopSpeaking(at: .immediate)
+        synthesizer.speak(utterance)
+    }
+
+    private func stopNavigationVoice() {
+        navVoiceGuidance = NavigationVoiceGuidance()
+        navSpeechSynthesizer?.stopSpeaking(at: .immediate)
+    }
+
     private func handleNavigationArrived(destinationName: String) {
         let label = destinationName.isEmpty ? "目的地" : "「\(destinationName)」"
         appendLog("已到达终点\(label)，已自动停止导航", category: "NAV")
         // Do not clobber a brand-new route planning session started before this MainActor task ran.
-        guard navEngine.currentStatus == .idle && navEngine.currentRoute == nil && !isPlanningNavRoute else {
+        guard activeDestinationPOI != nil, navEngine.currentStatus == .idle,
+              navEngine.currentRoute == nil, !isPlanningNavRoute else {
             return
+        }
+        stopNavigationVoice()
+        if navVoiceEnabled && !isDemoMode {
+            speakNavigationPrompt(destinationName.isEmpty ? "已到达目的地" : "已到达\(destinationName)")
         }
         navSessionID &+= 1
         navRouteRequestID &+= 1

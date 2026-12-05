@@ -47,6 +47,7 @@ class CyclingNavigationEngine {
     var arrivalRadiusMeters: Double = 25.0
     var maxFreshFixAgeSeconds: Double = 5.0
 
+    private var routeRevision = 0
     private var activeRoute: NavigationRoute? = null
     private var pendingDestinationName: String = ""
     private val flattened = ArrayList<FlattenedVertex>()
@@ -69,6 +70,7 @@ class CyclingNavigationEngine {
     private var lastGcj02: NavigationGeoPoint? = null
 
     val currentRoute: NavigationRoute? get() = synchronized(lock) { activeRoute }
+    val currentRouteRevision: Int get() = synchronized(lock) { routeRevision }
     val currentStatus: NavigationStatus get() = synchronized(lock) { status }
 
     fun setTravelMode(mode: NavigationTravelMode) = synchronized(lock) {
@@ -83,6 +85,7 @@ class CyclingNavigationEngine {
     }
 
     fun startRoute(route: NavigationRoute, uptime: Double = 0.0, isReroute: Boolean = false) = synchronized(lock) {
+        routeRevision += 1
         activeRoute = route
         pendingDestinationName = ""
         travelMode = route.travelMode
@@ -439,7 +442,9 @@ class CyclingNavigationEngine {
             destX = destPt.x,
             destY = destPt.y,
             isDemoRoute = false,
-            simpleMode = simpleMode
+            simpleMode = simpleMode,
+            voiceRouteRevision = routeRevision,
+            voiceStepIndex = if (hasValidCurrentFix) activeStepIdx else null
         )
         // Emit one-shot ARRIVED event for callers, then immediately clear active route & stop navigation.
         if (status == NavigationStatus.ARRIVED) {

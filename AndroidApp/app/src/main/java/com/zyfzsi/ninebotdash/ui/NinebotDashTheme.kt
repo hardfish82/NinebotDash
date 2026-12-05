@@ -5,9 +5,16 @@
 package com.zyfzsi.ninebotdash.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import com.zyfzsi.ninebotdash.R
 
 /**
  * NinebotDash design tokens.
@@ -61,10 +68,40 @@ private val DarkScheme = darkColorScheme(
     error = DashColors.Red
 )
 
+@OptIn(ExperimentalTextApi::class)
+private val DashFontFamily = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold,
+        FontWeight.ExtraBold, FontWeight.Black).map { weight ->
+        Font(R.font.noto_sans_sc, weight = weight,
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+    }
+)
+
+private val DashTypography = Typography().let { defaults ->
+    Typography(
+        displayLarge = defaults.displayLarge.copy(fontFamily = DashFontFamily),
+        displayMedium = defaults.displayMedium.copy(fontFamily = DashFontFamily),
+        displaySmall = defaults.displaySmall.copy(fontFamily = DashFontFamily),
+        headlineLarge = defaults.headlineLarge.copy(fontFamily = DashFontFamily),
+        headlineMedium = defaults.headlineMedium.copy(fontFamily = DashFontFamily),
+        headlineSmall = defaults.headlineSmall.copy(fontFamily = DashFontFamily),
+        titleLarge = defaults.titleLarge.copy(fontFamily = DashFontFamily),
+        titleMedium = defaults.titleMedium.copy(fontFamily = DashFontFamily),
+        titleSmall = defaults.titleSmall.copy(fontFamily = DashFontFamily),
+        bodyLarge = defaults.bodyLarge.copy(fontFamily = DashFontFamily),
+        bodyMedium = defaults.bodyMedium.copy(fontFamily = DashFontFamily),
+        bodySmall = defaults.bodySmall.copy(fontFamily = DashFontFamily),
+        labelLarge = defaults.labelLarge.copy(fontFamily = DashFontFamily),
+        labelMedium = defaults.labelMedium.copy(fontFamily = DashFontFamily),
+        labelSmall = defaults.labelSmall.copy(fontFamily = DashFontFamily)
+    )
+}
+
 @Composable
 fun NinebotDashTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = DarkScheme,
+        typography = DashTypography,
         content = content
     )
 }

@@ -71,6 +71,7 @@ import com.zyfzsi.ninebotdash.core.navigation.NavigationPOI
 import com.zyfzsi.ninebotdash.core.navigation.NavigationStatus
 import com.zyfzsi.ninebotdash.core.navigation.NavigationTileAlignment
 import com.zyfzsi.ninebotdash.core.navigation.NavigationTravelMode
+import com.zyfzsi.ninebotdash.core.navigation.NavigationVoiceGuidance
 import com.zyfzsi.ninebotdash.core.stream.AnnexBHelper
 import com.zyfzsi.ninebotdash.core.stream.BackgroundPowerPolicy
 import com.zyfzsi.ninebotdash.core.stream.DashboardFrameGate
@@ -102,6 +103,7 @@ import com.zyfzsi.ninebotdash.core.update.AppUpdateChecker
 import com.zyfzsi.ninebotdash.http.AndroidHttpPreviewServer
 import com.zyfzsi.ninebotdash.http.PreviewStatusPayload
 import com.zyfzsi.ninebotdash.nav.AndroidDarkMapTileManager
+import com.zyfzsi.ninebotdash.nav.AndroidNavigationSpeech
 import com.zyfzsi.ninebotdash.renderer.AndroidDashboardRenderer
 import com.zyfzsi.ninebotdash.renderer.screenProfile
 import com.zyfzsi.ninebotdash.sensor.AndroidLocationMotionProvider
@@ -218,6 +220,7 @@ data class DashboardUiState(
     val navTravelMode: NavigationTravelMode = NavigationTravelMode.ELECTROBIKE,
     val navDarkMapBackdropEnabled: Boolean = true,
     val navSimpleModeEnabled: Boolean = false,
+    val navVoiceEnabled: Boolean = false,
     val navHudState: NavigationHUDState = NavigationHUDState(),
     val navSearchResults: List<NavigationPOI> = emptyList(),
     val navRecentDestinations: List<NavigationPOI> = emptyList(),
@@ -233,6 +236,7 @@ data class DashboardUiState(
     val hasFineLocationPermission: Boolean = false,
     val hasBackgroundLocationPermission: Boolean = false,
     val ignoringBatteryOptimizations: Boolean = false,
+    val autoCheckUpdatesEnabled: Boolean = false,
     val updateCheck: UpdateCheckUiState = UpdateCheckUiState(),
     val appVersionLabel: String = "${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
 ) {
@@ -503,6 +507,13 @@ class DashboardRuntime private constructor(private val appContext: Context) {
     private var isUpdateCheckRunning: Boolean = false
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var navVoiceGuidance = NavigationVoiceGuidance()
+    private val navSpeech = AndroidNavigationSpeech(appContext) {
+        val message = "导航语音不可用，请检查系统文字转语音的中文语音包"
+        _uiState.update { it.copy(navErrorMessage = message) }
+        appendLog(message, "NAV")
+    }
+
     private val navSearchExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "NinebotDash-NavSearch").apply { isDaemon = true }
     }
@@ -574,7 +585,9 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         }
         startRenderTimer(_uiState.value.targetFps)
         syncBackgroundPowerState()
-        checkForUpdates(manual = false)
+        if (_uiState.value.autoCheckUpdatesEnabled) {
+            checkForUpdates(manual = false)
+        }
     }
 
     private fun loadInitialUiState(): DashboardUiState {
@@ -672,11 +685,13 @@ class DashboardRuntime private constructor(private val appContext: Context) {
             navTravelMode = navMode,
             navDarkMapBackdropEnabled = navDarkMap,
             navSimpleModeEnabled = navSimpleMode,
+            navVoiceEnabled = prefs.getBoolean("nd_nav_voice", false),
             showWelcomeNotice = showWelcome,
             showWhatsNew = showWhatsNew,
             hasFineLocationPermission = sensorProvider.hasLocationPermission(),
             hasBackgroundLocationPermission = sensorProvider.hasBackgroundLocationPermission(),
-            ignoringBatteryOptimizations = isIgnoringBatteryOptimizations()
+            ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(),
+            autoCheckUpdatesEnabled = prefs.getBoolean("nd_auto_check_updates", false)
         )
     }
 
@@ -1027,6 +1042,11 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         _uiState.update { cur ->
             cur.copy(updateCheck = cur.updateCheck.copy(bannerDismissed = true))
         }
+    }
+
+    fun setAutoCheckUpdatesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("nd_auto_check_updates", enabled).apply()
+        _uiState.update { it.copy(autoCheckUpdatesEnabled = enabled) }
     }
 
     fun checkForUpdates(manual: Boolean = false) {
@@ -2894,14 +2914,15 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                 navStatusNow == NavigationStatus.NAVIGATING ||
                 navStatusNow == NavigationStatus.REROUTING
             val fullScreenMap = state.selectedTheme.capabilities.usesFullScreenMap
+            val clearMap = state.selectedTheme == DashboardTheme.CRIMSON_VISOR
             val effectiveSimpleNav = state.navSimpleModeEnabled && !fullScreenMap
             val wantsMapTiles = state.selectedTheme.capabilities.usesMapBackdrop &&
                 (fullScreenMap || (navSessionActive && !effectiveSimpleNav && state.navDarkMapBackdropEnabled))
             if (wantsMapTiles && tileQueryGcj != null && curKey.isNotEmpty()) {
-                val tileStyle = if (fullScreenMap && state.selectedTheme.isLightAppearance) {
-                    AndroidDarkMapTileManager.StyleMode.ORIGINAL_DAYLIGHT
-                } else {
-                    AndroidDarkMapTileManager.StyleMode.DARK_COCKPIT
+                val tileStyle = when {
+                    clearMap -> AndroidDarkMapTileManager.StyleMode.JARVIS_TACTICAL
+                    fullScreenMap && state.selectedTheme.isLightAppearance -> AndroidDarkMapTileManager.StyleMode.ORIGINAL_DAYLIGHT
+                    else -> AndroidDarkMapTileManager.StyleMode.DARK_COCKPIT
                 }
                 val tile = darkMapTiles.resolveTile(
                     gcjPoint = tileQueryGcj,
@@ -2966,6 +2987,18 @@ class DashboardRuntime private constructor(private val appContext: Context) {
                     lastReportedNavStatus = navOut.hudState.status
                     lastReportedNavUptime = now
                     _uiState.update { it.copy(navHudState = navOut.hudState) }
+                    if (state.navVoiceEnabled) {
+                        val hud = navOut.hudState
+                        mainHandler.post {
+                            if (_uiState.value.navVoiceEnabled && !_uiState.value.isDemoMode &&
+                                navSessionId.get() == navSessionBeforeUpdate &&
+                                navEngine.currentRouteRevision == hud.voiceRouteRevision &&
+                                navEngine.currentStatus == hud.status
+                            ) {
+                                navVoiceGuidance.nextPrompt(hud)?.let(navSpeech::speak)
+                            }
+                        }
+                    }
                 }
             }
 
@@ -4429,6 +4462,24 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         }
     }
 
+    fun setNavVoiceEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("nd_nav_voice", enabled).apply()
+        _uiState.update { it.copy(navVoiceEnabled = enabled) }
+        if (!enabled) {
+            mainHandler.post {
+                navVoiceGuidance = NavigationVoiceGuidance()
+                navSpeech.shutdown()
+            }
+        }
+    }
+
+    private fun stopNavigationVoice() {
+        mainHandler.post {
+            navVoiceGuidance = NavigationVoiceGuidance()
+            navSpeech.stop()
+        }
+    }
+
     fun setNavSimpleModeEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("nd_nav_simple_mode", enabled).apply()
         _uiState.update { it.copy(navSimpleModeEnabled = enabled) }
@@ -4639,6 +4690,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
 
         activeDestinationPoi = poi
         isReroutingInFlight = false
+        stopNavigationVoice()
         navEngine.markPlanning(poi.name, mode)
         _uiState.update {
             it.copy(
@@ -4711,6 +4763,7 @@ class DashboardRuntime private constructor(private val appContext: Context) {
 
     fun stopNavigation() {
         navSessionId.incrementAndGet()
+        stopNavigationVoice()
         navRouteRequestId.incrementAndGet()
         activeRouteFuture?.cancel(true)
         activeRouteFuture = null
@@ -4739,6 +4792,15 @@ class DashboardRuntime private constructor(private val appContext: Context) {
         appendLog("已到达终点$label，已自动停止导航", "NAV")
         if (!navSessionId.compareAndSet(expectedSessionId, expectedSessionId + 1L)) {
             return
+        }
+        mainHandler.post {
+            if (navSessionId.get() == expectedSessionId + 1L) {
+                navVoiceGuidance = NavigationVoiceGuidance()
+                navSpeech.stop()
+                if (_uiState.value.navVoiceEnabled && !_uiState.value.isDemoMode) {
+                    navSpeech.speak("已到达$label")
+                }
+            }
         }
         navRouteRequestId.incrementAndGet()
         activeRouteFuture?.cancel(true)

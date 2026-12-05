@@ -76,6 +76,7 @@ fun NavigationSheet(
     onSaveAndValidateKey: (String, (Boolean) -> Unit) -> Unit,
     onClearKey: () -> Unit,
     onTravelModeChange: (NavigationTravelMode) -> Unit,
+    onVoiceChange: (Boolean) -> Unit,
     onSimpleModeChange: (Boolean) -> Unit,
     onDarkMapBackdropChange: (Boolean) -> Unit,
     onDemoNavigationChange: (Boolean) -> Unit = {},
@@ -307,6 +308,14 @@ fun NavigationSheet(
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
+                        Text("导航语音播报", color = Color.White, fontSize = 13.5.sp)
+                        Text("通过手机当前的音频输出播报转向、重算路线和到达提醒", color = DashColors.TextSecondary, fontSize = 11.5.sp)
+                    }
+                    Switch(checked = state.navVoiceEnabled, onCheckedChange = onVoiceChange)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text("简易导航模式", color = Color.White, fontSize = 13.5.sp)
                         Text("仅显示超大转向箭头与剩余距离，适合小屏或强光下快速查看", color = DashColors.TextSecondary, fontSize = 11.5.sp)
                     }
@@ -316,12 +325,12 @@ fun NavigationSheet(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "显示暗黑街道底图",
+                            "显示街道底图",
                             color = if (state.navSimpleModeEnabled) DashColors.TextSecondary else Color.White,
                             fontSize = 13.5.sp
                         )
                         Text(
-                            if (state.navSimpleModeEnabled) "关闭简易导航模式后可显示街道底图" else "联网时加载暗黑风格实时街道底图，断网或信号弱时自动切换为路线图",
+                            if (state.navSimpleModeEnabled) "关闭简易导航模式后可显示街道底图" else "联网时加载主题对应的实时街道底图，断网或信号弱时自动切换为路线图",
                             color = DashColors.TextSecondary,
                             fontSize = 11.5.sp
                         )

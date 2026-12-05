@@ -284,6 +284,15 @@ struct NavigationSheetView: View {
                 Text("自行车骑行").tag(NavigationTravelMode.bicycling)
             }
 
+            Toggle(isOn: $controller.navVoiceEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("导航语音播报")
+                    Text("通过手机当前的音频输出播报转向、重算路线和到达提醒")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Toggle(isOn: $controller.navSimpleModeEnabled) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("简易导航模式")
@@ -295,11 +304,11 @@ struct NavigationSheetView: View {
 
             Toggle(isOn: $controller.navDarkMapBackdropEnabled) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("显示暗黑街道底图")
+                    Text("显示街道底图")
                     Text(
                         controller.navSimpleModeEnabled
                             ? "关闭简易导航模式后可显示街道底图"
-                            : "联网时加载暗黑风格实时街道底图，断网或信号弱时自动切换为路线图"
+                            : "联网时加载主题对应的实时街道底图，断网或信号弱时自动切换为路线图"
                     )
                     .font(.caption2)
                     .foregroundStyle(.secondary)

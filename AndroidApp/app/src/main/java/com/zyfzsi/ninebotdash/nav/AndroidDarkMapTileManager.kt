@@ -33,7 +33,8 @@ class AndroidDarkMapTileManager(private val appContext: Context) {
 
     enum class StyleMode(val keyPrefix: String) {
         DARK_COCKPIT("dark"),
-        ORIGINAL_DAYLIGHT("day")
+        ORIGINAL_DAYLIGHT("day"),
+        JARVIS_TACTICAL("jarvis")
     }
 
     data class CachedTile(
@@ -157,6 +158,78 @@ class AndroidDarkMapTileManager(private val appContext: Context) {
             val cb = min(204, 64 + inv / 2)
             return Color.argb(255, cr, cg, cb)
         }
+
+        /**
+         * High-contrast JARVIS tactical dark-slate palette:
+         * matte obsidian land, crisp steel-slate local roads, warm Iron Man gold arterials,
+         * deep tactical navy water/parks, and bright icy-white road/POI typography.
+         */
+        fun decodeAndJarvisTacticalStyle(bytes: ByteArray): Bitmap? {
+            val opts = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+            val w = raw.width
+            val h = raw.height
+            if (w <= 0 || h <= 0) {
+                raw.recycle()
+                return null
+            }
+            val pixels = IntArray(w * h)
+            raw.getPixels(pixels, 0, w, 0, 0, w, h)
+            raw.recycle()
+
+            for (i in pixels.indices) {
+                val px = pixels[i]
+                val r = (px ushr 16) and 0xFF
+                val g = (px ushr 8) and 0xFF
+                val b = px and 0xFF
+                pixels[i] = transformJarvisTacticalPixel(r, g, b)
+            }
+            return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+        }
+
+        fun transformJarvisTacticalPixel(r: Int, g: Int, b: Int): Int {
+            val maxC = max(r, max(g, b))
+            val minC = min(r, min(g, b))
+            val sat = maxC - minC
+            val lum = (r * 77 + g * 150 + b * 29) ushr 8
+
+            // Water / rivers -> deep tactical navy
+            if (b > r + 18 && b > 170 && sat > 18) {
+                return Color.argb(255, 13, 33, 56)
+            }
+            // Parks / greenbelts -> dark tactical teal-emerald
+            if (g > r + 10 && g >= b + 4 && lum > 145) {
+                return Color.argb(255, 18, 44, 40)
+            }
+            // Highways / major arterials (warm yellow/orange on Amap) -> JARVIS warm gold
+            if (r > b + 28 && g > b + 12 && r > 195) {
+                return Color.argb(255, 178, 132, 66)
+            }
+            // Pure white local/secondary roads -> crisp bright steel-slate
+            if (lum >= 247 && sat <= 8) {
+                return Color.argb(255, 84, 108, 134)
+            }
+            // Light beige urban land / building blocks -> deep matte charcoal-obsidian
+            if (lum >= 222 && sat <= 20) {
+                return Color.argb(255, 20, 27, 38)
+            }
+            // Building footprints & road casings (mid-high gray) -> subtle architectural slate
+            if (lum >= 178) {
+                val k = max(0, min(255, 245 - lum))
+                val cr = min(255, 30 + (k * 3) / 4)
+                val cg = min(255, 42 + k)
+                val cb = min(255, 58 + (k * 6) / 5)
+                return Color.argb(255, cr, cg, cb)
+            }
+            // Dark street labels, building numbers, POI icons -> crisp luminous icy silver-white
+            val inv = max(0, min(255, 205 - lum))
+            val cr = min(232, 118 + (inv * 2) / 3)
+            val cg = min(244, 136 + (inv * 3) / 4)
+            val cb = min(255, 156 + (inv * 4) / 5)
+            return Color.argb(255, cr, cg, cb)
+        }
     }
 
     private val lock = Any()
@@ -276,11 +349,13 @@ class AndroidDarkMapTileManager(private val appContext: Context) {
         expectedGeneration: Long
     ) {
         try {
-            val bytes = client.fetchStaticMapBytes(apiKey, cell.center, cell.zoom, sizePx)
+            val reqScale = if (styleMode == StyleMode.JARVIS_TACTICAL) 2 else 1
+            val bytes = client.fetchStaticMapBytes(apiKey, cell.center, cell.zoom, sizePx, reqScale)
             if (Thread.currentThread().isInterrupted) return
             val bmp = when (styleMode) {
                 StyleMode.DARK_COCKPIT -> decodeAndDarkStyle(bytes)
                 StyleMode.ORIGINAL_DAYLIGHT -> decodeOriginalDaylight(bytes)
+                StyleMode.JARVIS_TACTICAL -> decodeAndJarvisTacticalStyle(bytes)
             } ?: throw AmapNavigationException("DECODE_ERROR", "地图服务返回格式异常，请稍后重试")
             synchronized(lock) {
                 if (generation != expectedGeneration) return

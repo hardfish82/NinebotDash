@@ -53,6 +53,7 @@
 		1B1890B6A78A425A8C0DD160 /* DarkMapTileProcessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72061BE4A63D16DACDB2B49A /* DarkMapTileProcessor.swift */; };
 		720B6F7B2DE1919F32FEA5A6 /* GeoCoordMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0FD327EF66E516A13C07B9 /* GeoCoordMath.swift */; };
 		4586C7055E21F5CBE4AD3B6D /* NavigationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FA9C766F739D7C7345D2B70 /* NavigationModels.swift */; };
+		FB6DC047977145F8BEE22AF9 /* NavigationVoiceGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F1E892C11782B7ABED6AE08 /* NavigationVoiceGuidance.swift */; };
 		FB17592AF452D99426DDD6EE /* NinebotDashboardModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BADB4750098D906005C06D04 /* NinebotDashboardModel.swift */; };
 		B2BB2F7D16AFB7A66D95B355 /* NinebotFrameScaler.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB4860DBE1FCFE2E57EDF4B9 /* NinebotFrameScaler.swift */; };
 		789AFB0A2313636E5374ED84 /* NinebotH264Encoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6270BEF5CAB9975DD6C17B4 /* NinebotH264Encoder.swift */; };
@@ -74,6 +75,7 @@
 		CB4BB2B41C2AEFCDC32CEB02 /* OrbitalPostTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABA9AEDDEF2594ED90B8DAE8 /* OrbitalPostTheme.swift */; };
 		DBDCA40D730120552D776D27 /* PocketArcadeTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 093FFAE6C9D8504D018ACE42 /* PocketArcadeTheme.swift */; };
 		F47E5AE6C3032CF79F1EEA9B /* WindlineTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 227A2D88DC28845EB68B6FA6 /* WindlineTheme.swift */; };
+		8776B540B75BAEDE6891D150 /* CrimsonVisorTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E1FB06EF3A5F8585CE7C82 /* CrimsonVisorTheme.swift */; };
 		1A8FE7D0C8517FB8C1D0C544 /* CyberSportTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ED7DB15D19CA74C86361639 /* CyberSportTheme.swift */; };
 		C92F29BB7BC8A711019FA878 /* DashCanvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2491ACEBEA236A43FCAB3DE8 /* DashCanvas.swift */; };
 		4BAC09980D0C5A14191C613E /* DaylightCleanTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E66087741876E486DA29F46 /* DaylightCleanTheme.swift */; };
@@ -121,6 +123,7 @@
 		FC95567A8E3DF6211DC907CD /* firefly_sam_core.png in Resources */ = {isa = PBXBuildFile; fileRef = 4929D098C1381BDA5131CB17 /* firefly_sam_core.png */; };
 		A12C7545A32D5C35FC48E8C7 /* firefly_sam_wing_l.png in Resources */ = {isa = PBXBuildFile; fileRef = D681BE8B1AB835A4196F67FA /* firefly_sam_wing_l.png */; };
 		CBCFAF8221B1533C5FE33F79 /* firefly_sam_wing_r.png in Resources */ = {isa = PBXBuildFile; fileRef = 808B3AA10B37E96E199955D1 /* firefly_sam_wing_r.png */; };
+		9948044E68E5EF63C9B87FEB /* crimson_visor_suit.png in Resources */ = {isa = PBXBuildFile; fileRef = 40ABA60EED955208B5D6A93A /* crimson_visor_suit.png */; };
 		77AC19BA822A36558E872458 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = 8DF494B08EFE863EF94FD574 /* LICENSE */; };
 		88DEF819B7A3305D6049D524 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = E99C112CD7462D14E2AA6772 /* NOTICE */; };
 /* End PBXBuildFile section */
@@ -174,6 +177,7 @@
 		72061BE4A63D16DACDB2B49A /* DarkMapTileProcessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DarkMapTileProcessor.swift"; path = "Sources/NinebotDashCore/Navigation/DarkMapTileProcessor.swift"; sourceTree = "<group>"; };
 		2A0FD327EF66E516A13C07B9 /* GeoCoordMath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GeoCoordMath.swift"; path = "Sources/NinebotDashCore/Navigation/GeoCoordMath.swift"; sourceTree = "<group>"; };
 		4FA9C766F739D7C7345D2B70 /* NavigationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NavigationModels.swift"; path = "Sources/NinebotDashCore/Navigation/NavigationModels.swift"; sourceTree = "<group>"; };
+		2F1E892C11782B7ABED6AE08 /* NavigationVoiceGuidance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NavigationVoiceGuidance.swift"; path = "Sources/NinebotDashCore/Navigation/NavigationVoiceGuidance.swift"; sourceTree = "<group>"; };
 		BADB4750098D906005C06D04 /* NinebotDashboardModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NinebotDashboardModel.swift"; path = "Sources/NinebotDashCore/NinebotDashboardModel.swift"; sourceTree = "<group>"; };
 		CB4860DBE1FCFE2E57EDF4B9 /* NinebotFrameScaler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NinebotFrameScaler.swift"; path = "Sources/NinebotDashCore/NinebotFrameScaler.swift"; sourceTree = "<group>"; };
 		E6270BEF5CAB9975DD6C17B4 /* NinebotH264Encoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NinebotH264Encoder.swift"; path = "Sources/NinebotDashCore/NinebotH264Encoder.swift"; sourceTree = "<group>"; };
@@ -195,6 +199,7 @@
 		ABA9AEDDEF2594ED90B8DAE8 /* OrbitalPostTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OrbitalPostTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/OrbitalPostTheme.swift"; sourceTree = "<group>"; };
 		093FFAE6C9D8504D018ACE42 /* PocketArcadeTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PocketArcadeTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/PocketArcadeTheme.swift"; sourceTree = "<group>"; };
 		227A2D88DC28845EB68B6FA6 /* WindlineTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WindlineTheme.swift"; path = "Sources/NinebotDashCore/Themes/Community/WindlineTheme.swift"; sourceTree = "<group>"; };
+		80E1FB06EF3A5F8585CE7C82 /* CrimsonVisorTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CrimsonVisorTheme.swift"; path = "Sources/NinebotDashCore/Themes/CrimsonVisorTheme.swift"; sourceTree = "<group>"; };
 		4ED7DB15D19CA74C86361639 /* CyberSportTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CyberSportTheme.swift"; path = "Sources/NinebotDashCore/Themes/CyberSportTheme.swift"; sourceTree = "<group>"; };
 		2491ACEBEA236A43FCAB3DE8 /* DashCanvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DashCanvas.swift"; path = "Sources/NinebotDashCore/Themes/DashCanvas.swift"; sourceTree = "<group>"; };
 		0E66087741876E486DA29F46 /* DaylightCleanTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DaylightCleanTheme.swift"; path = "Sources/NinebotDashCore/Themes/DaylightCleanTheme.swift"; sourceTree = "<group>"; };
@@ -242,6 +247,7 @@
 		4929D098C1381BDA5131CB17 /* firefly_sam_core.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "firefly_sam_core.png"; path = "Sources/NinebotDashCore/Resources/Firefly/firefly_sam_core.png"; sourceTree = "<group>"; };
 		D681BE8B1AB835A4196F67FA /* firefly_sam_wing_l.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "firefly_sam_wing_l.png"; path = "Sources/NinebotDashCore/Resources/Firefly/firefly_sam_wing_l.png"; sourceTree = "<group>"; };
 		808B3AA10B37E96E199955D1 /* firefly_sam_wing_r.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "firefly_sam_wing_r.png"; path = "Sources/NinebotDashCore/Resources/Firefly/firefly_sam_wing_r.png"; sourceTree = "<group>"; };
+		40ABA60EED955208B5D6A93A /* crimson_visor_suit.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; name = "crimson_visor_suit.png"; path = "Sources/NinebotDashCore/Resources/crimson_visor_suit.png"; sourceTree = "<group>"; };
 		8DF494B08EFE863EF94FD574 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; name = "LICENSE"; path = "LICENSE"; sourceTree = "<group>"; };
 		E99C112CD7462D14E2AA6772 /* NOTICE */ = {isa = PBXFileReference; lastKnownFileType = text; name = "NOTICE"; path = "NOTICE"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -316,6 +322,7 @@
 				72061BE4A63D16DACDB2B49A /* DarkMapTileProcessor.swift */,
 				2A0FD327EF66E516A13C07B9 /* GeoCoordMath.swift */,
 				4FA9C766F739D7C7345D2B70 /* NavigationModels.swift */,
+				2F1E892C11782B7ABED6AE08 /* NavigationVoiceGuidance.swift */,
 				BADB4750098D906005C06D04 /* NinebotDashboardModel.swift */,
 				CB4860DBE1FCFE2E57EDF4B9 /* NinebotFrameScaler.swift */,
 				E6270BEF5CAB9975DD6C17B4 /* NinebotH264Encoder.swift */,
@@ -337,6 +344,7 @@
 				ABA9AEDDEF2594ED90B8DAE8 /* OrbitalPostTheme.swift */,
 				093FFAE6C9D8504D018ACE42 /* PocketArcadeTheme.swift */,
 				227A2D88DC28845EB68B6FA6 /* WindlineTheme.swift */,
+				80E1FB06EF3A5F8585CE7C82 /* CrimsonVisorTheme.swift */,
 				4ED7DB15D19CA74C86361639 /* CyberSportTheme.swift */,
 				2491ACEBEA236A43FCAB3DE8 /* DashCanvas.swift */,
 				0E66087741876E486DA29F46 /* DaylightCleanTheme.swift */,
@@ -370,6 +378,7 @@
 				4929D098C1381BDA5131CB17 /* firefly_sam_core.png */,
 				D681BE8B1AB835A4196F67FA /* firefly_sam_wing_l.png */,
 				808B3AA10B37E96E199955D1 /* firefly_sam_wing_r.png */,
+				40ABA60EED955208B5D6A93A /* crimson_visor_suit.png */,
 			);
 			name = NinebotDashCore;
 			sourceTree = "<group>";
@@ -474,6 +483,7 @@
 				FC95567A8E3DF6211DC907CD /* firefly_sam_core.png in Resources */,
 				A12C7545A32D5C35FC48E8C7 /* firefly_sam_wing_l.png in Resources */,
 				CBCFAF8221B1533C5FE33F79 /* firefly_sam_wing_r.png in Resources */,
+				9948044E68E5EF63C9B87FEB /* crimson_visor_suit.png in Resources */,
 				77AC19BA822A36558E872458 /* LICENSE in Resources */,
 				88DEF819B7A3305D6049D524 /* NOTICE in Resources */,
 			);
@@ -531,6 +541,7 @@
 				1B1890B6A78A425A8C0DD160 /* DarkMapTileProcessor.swift in Sources */,
 				720B6F7B2DE1919F32FEA5A6 /* GeoCoordMath.swift in Sources */,
 				4586C7055E21F5CBE4AD3B6D /* NavigationModels.swift in Sources */,
+				FB6DC047977145F8BEE22AF9 /* NavigationVoiceGuidance.swift in Sources */,
 				FB17592AF452D99426DDD6EE /* NinebotDashboardModel.swift in Sources */,
 				B2BB2F7D16AFB7A66D95B355 /* NinebotFrameScaler.swift in Sources */,
 				789AFB0A2313636E5374ED84 /* NinebotH264Encoder.swift in Sources */,
@@ -552,6 +563,7 @@
 				CB4BB2B41C2AEFCDC32CEB02 /* OrbitalPostTheme.swift in Sources */,
 				DBDCA40D730120552D776D27 /* PocketArcadeTheme.swift in Sources */,
 				F47E5AE6C3032CF79F1EEA9B /* WindlineTheme.swift in Sources */,
+				8776B540B75BAEDE6891D150 /* CrimsonVisorTheme.swift in Sources */,
 				1A8FE7D0C8517FB8C1D0C544 /* CyberSportTheme.swift in Sources */,
 				C92F29BB7BC8A711019FA878 /* DashCanvas.swift in Sources */,
 				4BAC09980D0C5A14191C613E /* DaylightCleanTheme.swift in Sources */,

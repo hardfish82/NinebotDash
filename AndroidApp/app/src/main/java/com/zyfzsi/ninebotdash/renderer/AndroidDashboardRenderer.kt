@@ -8,7 +8,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Typeface
 import android.graphics.Color
+import com.zyfzsi.ninebotdash.R
 import com.zyfzsi.ninebotdash.core.stream.NinebotDashboardModel
 import com.zyfzsi.ninebotdash.core.telemetry.DashboardTheme
 import com.zyfzsi.ninebotdash.core.telemetry.TelemetrySnapshot
@@ -47,7 +49,12 @@ class AndroidDashboardRenderer(private val appContext: Context? = null) {
     private val missingSprites = HashSet<String>()
     private var bitmap: Bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
     private var rawCanvas: Canvas = Canvas(bitmap)
-    private val dashCanvas = AndroidDashCanvas(rawCanvas, DashScreenProfile.FIVE_INCH) { name -> loadSprite(name) }
+    private val dashCanvas = AndroidDashCanvas(
+        rawCanvas,
+        DashScreenProfile.FIVE_INCH,
+        runCatching { appContext?.resources?.getFont(R.font.ninebot_sans) }.getOrNull() ?: Typeface.SANS_SERIF,
+        ::loadSprite
+    )
     private val jpegBuffer = ByteArrayOutputStream(65_536)
 
     fun setDynamicMapBackdrop(bitmap: Bitmap?) {

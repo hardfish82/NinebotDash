@@ -18,6 +18,7 @@ import Foundation
 public enum NavFrameStyle: String, Equatable, Sendable {
     case seamlessVignette
     case sportBezel
+    case clearMap
 }
 
 public func drawNavViewportWidget(
@@ -92,14 +93,16 @@ public func drawNavViewportWidget(
     canvas.restore()
 
     // Frameless cluster integration (Spec v3.2: NO 4-sided web card border around navigation viewport!)
-    let edgeAccent = withAlpha(accent, (frameStyle == NavFrameStyle.sportBezel ? 0.72 : 0.52) * a)
-    let tickY = box.y + dMax(2.6, 3.0 * vpScale)
-    let pad = 12.0 * vpScale
-    let span = (frameStyle == NavFrameStyle.sportBezel ? 36.0 : 26.0) * vpScale
-    let lw = dMax(1.6, 2.0 * vpScale)
-    canvas.drawLine(x1: box.x + pad, y1: tickY, x2: box.x + pad + span, y2: tickY, color: edgeAccent, width: lw, cap: DashLineCap.round)
-    if frameStyle == NavFrameStyle.seamlessVignette {
-        canvas.drawLine(x1: box.maxX - pad - span, y1: tickY, x2: box.maxX - pad, y2: tickY, color: edgeAccent, width: lw, cap: DashLineCap.round)
+    if frameStyle != NavFrameStyle.clearMap {
+        let edgeAccent = withAlpha(accent, (frameStyle == NavFrameStyle.sportBezel ? 0.72 : 0.52) * a)
+        let tickY = box.y + dMax(2.6, 3.0 * vpScale)
+        let pad = 12.0 * vpScale
+        let span = (frameStyle == NavFrameStyle.sportBezel ? 36.0 : 26.0) * vpScale
+        let lw = dMax(1.6, 2.0 * vpScale)
+        canvas.drawLine(x1: box.x + pad, y1: tickY, x2: box.x + pad + span, y2: tickY, color: edgeAccent, width: lw, cap: DashLineCap.round)
+        if frameStyle == NavFrameStyle.seamlessVignette {
+            canvas.drawLine(x1: box.maxX - pad - span, y1: tickY, x2: box.maxX - pad, y2: tickY, color: edgeAccent, width: lw, cap: DashLineCap.round)
+        }
     }
 }
 
@@ -115,6 +118,7 @@ private func drawMapNavContent(
     pal: DashThemePalette,
     frameStyle: NavFrameStyle
 ) {
+    let clearMap = frameStyle == NavFrameStyle.clearMap && nav.hasMapBackdrop
     let bgCol = pal.isDark ? withAlpha(pal.bgPrimary, alpha) : rgba(14.0, 22.0, 36.0, alpha)
     canvas.fillRect(rect: box, color: bgCol)
 
@@ -135,7 +139,7 @@ private func drawMapNavContent(
     )
 
     if nav.hasMapBackdrop {
-        let tilePx = 512.0
+        let tilePx = dMax(256.0, nav.mapBackdropTilePx)
         // Lockstep `vpScale` keeps raster streets aligned 1:1 with projected vector route points!
         let drawSize = tilePx * dMax(0.25, nav.mapBackdropScale) * vpScale
         let anchorX = 0.5 + (nav.mapBackdropOffsetX / tilePx)
@@ -149,11 +153,13 @@ private func drawMapNavContent(
             anchorX: anchorX,
             anchorY: anchorY,
             rotationDeg: -heading,
-            alpha: 0.92 * alpha
+            alpha: (clearMap ? 1.0 : 0.92) * alpha
         )
-        canvas.fillRect(rect: box, color: rgba(2.0, 5.0, 11.0, 0.24 * alpha))
+        let tint = clearMap ? 0.06 : 0.24
+        canvas.fillRect(rect: box, color: rgba(2.0, 5.0, 11.0, tint * alpha))
     }
 
+    let isClearStyle = frameStyle == NavFrameStyle.clearMap
     if isActive {
         drawNavRouteRibbon(
             canvas: canvas,
@@ -163,51 +169,48 @@ private func drawMapNavContent(
             vpScale: vpScale,
             alpha: alpha,
             accent: accent,
-            pal: pal
+            pal: pal,
+            clearMap: isClearStyle
         )
     }
 
-    drawNavRiderDelta(canvas: canvas, x: riderX, y: riderY, vpScale: vpScale, alpha: alpha, accent: accent)
-    drawNavNorthMarker(
-        canvas: canvas,
-        mapRect: mapRect,
-        riderX: riderX,
-        riderY: riderY,
-        vpScale: vpScale,
-        alpha: alpha,
-        headingDeg: heading,
-        pal: pal
-    )
+    drawNavRiderDelta(canvas: canvas, x: riderX, y: riderY, vpScale: vpScale, alpha: alpha, accent: accent, clearMap: isClearStyle)
 
     // 4-edge OLED/Cluster scrims so map edges melt seamlessly into `pal.bgPrimary` with ZERO web box frame!
     let scrimBase = pal.isDark ? pal.bgPrimary : rgba(14.0, 22.0, 36.0)
-    let topScrimH = 88.0 * vpScale
-    let botScrimH = 34.0 * vpScale
-    let sideScrimW = 16.0 * vpScale
+    let topScrimH = (clearMap ? 22.0 : 88.0) * vpScale
+    let botScrimH = (clearMap ? 18.0 : 34.0) * vpScale
+    let sideScrimW = (clearMap ? 5.0 : 16.0) * vpScale
+    let sideShade = clearMap ? 0.22 : 0.82
+    let topPeak = clearMap ? 0.42 : 0.97
+    let topMid = clearMap ? 0.16 : 0.84
+    let topMidpoint = clearMap ? 0.45 : 0.72
+    let botMid = clearMap ? 0.18 : 0.84
+    let botPeak = clearMap ? 0.45 : 0.98
 
     canvas.fillLinearGradient(
         rect: DashRect(x: box.x, y: box.y, width: box.width, height: topScrimH),
         x1: box.midX, y1: box.y, x2: box.midX, y2: box.y + topScrimH,
-        colors: [withAlpha(scrimBase, 0.97 * alpha), withAlpha(scrimBase, 0.84 * alpha), withAlpha(scrimBase, 0.0)],
-        locations: [0.0, 0.72, 1.0]
+        colors: [withAlpha(scrimBase, topPeak * alpha), withAlpha(scrimBase, topMid * alpha), withAlpha(scrimBase, 0.0)],
+        locations: [0.0, topMidpoint, 1.0]
     )
     canvas.fillLinearGradient(
         rect: DashRect(x: box.x, y: box.y + box.height - botScrimH, width: box.width, height: botScrimH),
         x1: box.midX, y1: box.maxY - botScrimH, x2: box.midX, y2: box.maxY,
-        colors: [withAlpha(scrimBase, 0.0), withAlpha(scrimBase, 0.84 * alpha), withAlpha(scrimBase, 0.98 * alpha)],
+        colors: [withAlpha(scrimBase, 0.0), withAlpha(scrimBase, botMid * alpha), withAlpha(scrimBase, botPeak * alpha)],
         locations: [0.0, 0.58, 1.0]
     )
     if pal.isDark {
         canvas.fillLinearGradient(
             rect: DashRect(x: box.x, y: box.y, width: sideScrimW, height: box.height),
             x1: box.x, y1: box.midY, x2: box.x + sideScrimW, y2: box.midY,
-            colors: [withAlpha(scrimBase, 0.82 * alpha), withAlpha(scrimBase, 0.0)],
+            colors: [withAlpha(scrimBase, sideShade * alpha), withAlpha(scrimBase, 0.0)],
             locations: [0.0, 1.0]
         )
         canvas.fillLinearGradient(
             rect: DashRect(x: box.maxX - sideScrimW, y: box.y, width: sideScrimW, height: box.height),
             x1: box.maxX - sideScrimW, y1: box.midY, x2: box.maxX, y2: box.midY,
-            colors: [withAlpha(scrimBase, 0.0), withAlpha(scrimBase, 0.82 * alpha)],
+            colors: [withAlpha(scrimBase, 0.0), withAlpha(scrimBase, sideShade * alpha)],
             locations: [0.0, 1.0]
         )
     }
@@ -221,7 +224,20 @@ private func drawMapNavContent(
         s: s,
         isActive: isActive,
         accent: accent,
-        pal: pal
+        pal: pal,
+        visorPlaque: isClearStyle
+    )
+    drawNavNorthMarker(
+        canvas: canvas,
+        box: box,
+        mapRect: mapRect,
+        riderX: riderX,
+        riderY: riderY,
+        vpScale: vpScale,
+        alpha: alpha,
+        headingDeg: heading,
+        pal: pal,
+        visorBadge: isClearStyle
     )
     drawNavFooterOverlay(
         canvas: canvas,
@@ -231,7 +247,8 @@ private func drawMapNavContent(
         nav: nav,
         isActive: isActive,
         accent: accent,
-        pal: pal
+        pal: pal,
+        visorPlaque: isClearStyle
     )
 }
 
@@ -384,6 +401,17 @@ private func drawNavHorizonGrid(
     canvas.drawArc(cx: riderX, cy: riderY, radius: 84.0 * vpScale, startDeg: 210.0, endDeg: 330.0, color: withAlpha(accent, 0.14 * alpha), lineWidth: lw, cap: DashLineCap.round)
 }
 
+private func navRouteSqrt(_ v: Double) -> Double {
+    if v <= 0.0 {
+        return 0.0
+    }
+    var x = v > 1.0 ? v * 0.5 : 1.0
+    for step in 0...7 {
+        x = 0.5 * (x + v / x)
+    }
+    return x
+}
+
 private func drawNavRouteRibbon(
     canvas: DashCanvas,
     nav: NavigationHUDState,
@@ -392,7 +420,8 @@ private func drawNavRouteRibbon(
     vpScale: Double,
     alpha: Double,
     accent: DashColor,
-    pal: DashThemePalette
+    pal: DashThemePalette,
+    clearMap: Bool
 ) {
     if nav.passedPoints.count >= 2 {
         let passed = DashPath()
@@ -408,15 +437,34 @@ private func drawNavRouteRibbon(
             }
         }
         if started {
-            let d = dMax(3.0, 5.0 * vpScale)
-            canvas.strokePath(
-                path: passed,
-                color: rgba(146.0, 166.0, 192.0, 0.55 * alpha),
-                lineWidth: dMax(2.0, 3.0 * vpScale),
-                cap: DashLineCap.round,
-                join: DashLineJoin.round,
-                dash: [d, d]
-            )
+            if clearMap {
+                canvas.strokePath(
+                    path: passed,
+                    color: rgba(126.0, 138.0, 154.0, 0.80 * alpha),
+                    lineWidth: dMax(5.8, 7.6 * vpScale),
+                    cap: DashLineCap.round,
+                    join: DashLineJoin.round,
+                    dash: nil
+                )
+                canvas.strokePath(
+                    path: passed,
+                    color: rgba(182.0, 192.0, 204.0, 0.92 * alpha),
+                    lineWidth: dMax(3.8, 5.2 * vpScale),
+                    cap: DashLineCap.round,
+                    join: DashLineJoin.round,
+                    dash: nil
+                )
+            } else {
+                let d = dMax(3.0, 5.0 * vpScale)
+                canvas.strokePath(
+                    path: passed,
+                    color: rgba(146.0, 166.0, 192.0, 0.55 * alpha),
+                    lineWidth: dMax(2.0, 3.0 * vpScale),
+                    cap: DashLineCap.round,
+                    join: DashLineJoin.round,
+                    dash: [d, d]
+                )
+            }
         }
     }
 
@@ -434,24 +482,76 @@ private func drawNavRouteRibbon(
             }
         }
         if started {
-            canvas.strokePath(path: path, color: withAlpha(accent, 0.26 * alpha), lineWidth: dMax(6.0, 12.0 * vpScale), cap: DashLineCap.round, join: DashLineJoin.round, dash: nil)
-            canvas.strokePath(path: path, color: withAlpha(accent, 0.94 * alpha), lineWidth: dMax(3.0, 5.2 * vpScale), cap: DashLineCap.round, join: DashLineJoin.round, dash: nil)
-            canvas.strokePath(path: path, color: rgba(255.0, 255.0, 255.0, 0.90 * alpha), lineWidth: dMax(1.4, 2.0 * vpScale), cap: DashLineCap.round, join: DashLineJoin.round, dash: nil)
+            if clearMap {
+                let isRerouting = nav.status == NavigationStatus.rerouting
+                let routeOuter = isRerouting ? rgba(186.0, 94.0, 8.0, 0.96 * alpha) : rgba(0.0, 126.0, 82.0, 0.96 * alpha)
+                let routeInner = isRerouting ? rgba(245.0, 158.0, 11.0, 0.98 * alpha) : rgba(0.0, 196.0, 122.0, 0.98 * alpha)
+                canvas.strokePath(path: path, color: routeOuter, lineWidth: dMax(8.2, 9.8 * vpScale), cap: DashLineCap.round, join: DashLineJoin.round, dash: nil)
+                canvas.strokePath(path: path, color: routeInner, lineWidth: dMax(5.4, 6.8 * vpScale), cap: DashLineCap.round, join: DashLineJoin.round, dash: nil)
+
+                // Crisp white directional chevrons along the route ribbon
+                let spacing = dMax(24.0, 32.0 * vpScale)
+                var accum = spacing * 0.45
+                let chevSize = dMax(2.2, 2.7 * vpScale)
+                let chevLw = dMax(1.3, 1.6 * vpScale)
+                for idx in 0..<(nav.upcomingPoints.count - 1) {
+                    let p0 = nav.upcomingPoints[idx]
+                    let p1 = nav.upcomingPoints[idx + 1]
+                    let x0 = riderX + p0.x * vpScale
+                    let y0 = riderY + p0.y * vpScale
+                    let dx = (p1.x - p0.x) * vpScale
+                    let dy = (p1.y - p0.y) * vpScale
+                    let segLen = navRouteSqrt(dx * dx + dy * dy)
+                    if segLen < 2.0 {
+                        continue
+                    }
+                    let ux = dx / segLen
+                    let uy = dy / segLen
+                    let nx = -uy
+                    let ny = ux
+                    var distAlong = spacing - accum
+                    while distAlong <= segLen {
+                        let cx = x0 + ux * distAlong
+                        let cy = y0 + uy * distAlong
+                        let chev = DashPath()
+                        chev.moveTo(cx - ux * chevSize + nx * chevSize * 0.85, cy - uy * chevSize + ny * chevSize * 0.85)
+                        chev.lineTo(cx + ux * chevSize * 0.65, cy + uy * chevSize * 0.65)
+                        chev.lineTo(cx - ux * chevSize - nx * chevSize * 0.85, cy - uy * chevSize - ny * chevSize * 0.85)
+                        canvas.strokePath(path: chev, color: rgba(255.0, 255.0, 255.0, 0.94 * alpha), lineWidth: chevLw, cap: DashLineCap.round, join: DashLineJoin.round, dash: nil)
+                        distAlong += spacing
+                    }
+                    accum = dRem(accum + segLen, spacing)
+                }
+            } else {
+                canvas.strokePath(path: path, color: withAlpha(accent, 0.26 * alpha), lineWidth: dMax(6.0, 12.0 * vpScale), cap: DashLineCap.round, join: DashLineJoin.round, dash: nil)
+                canvas.strokePath(path: path, color: withAlpha(accent, 0.94 * alpha), lineWidth: dMax(3.0, 5.2 * vpScale), cap: DashLineCap.round, join: DashLineJoin.round, dash: nil)
+                canvas.strokePath(path: path, color: rgba(255.0, 255.0, 255.0, 0.90 * alpha), lineWidth: dMax(1.4, 2.0 * vpScale), cap: DashLineCap.round, join: DashLineJoin.round, dash: nil)
+            }
         }
     }
 
     if nav.hasNextTurnPoint {
         let tx = riderX + nav.nextTurnX * vpScale
         let ty = riderY + nav.nextTurnY * vpScale
-        canvas.fillCircle(cx: tx, cy: ty, radius: dMax(3.5, 6.0 * vpScale), color: withAlpha(pal.accentWarn, 0.34 * alpha))
-        canvas.fillCircle(cx: tx, cy: ty, radius: dMax(2.0, 3.0 * vpScale), color: rgba(255.0, 255.0, 255.0, alpha))
+        if clearMap {
+            canvas.fillCircle(cx: tx, cy: ty, radius: dMax(4.6, 5.8 * vpScale), color: rgba(22.0, 119.0, 255.0, 0.96 * alpha))
+            canvas.fillCircle(cx: tx, cy: ty, radius: dMax(2.3, 3.0 * vpScale), color: rgba(255.0, 255.0, 255.0, alpha))
+        } else {
+            canvas.fillCircle(cx: tx, cy: ty, radius: dMax(3.5, 6.0 * vpScale), color: withAlpha(pal.accentWarn, 0.34 * alpha))
+            canvas.fillCircle(cx: tx, cy: ty, radius: dMax(2.0, 3.0 * vpScale), color: rgba(255.0, 255.0, 255.0, alpha))
+        }
     }
 
     if nav.hasDestPoint {
         let dx = riderX + nav.destX * vpScale
         let dy = riderY + nav.destY * vpScale
-        canvas.fillCircle(cx: dx, cy: dy, radius: dMax(4.5, 7.5 * vpScale), color: withAlpha(pal.accentRegen, 0.36 * alpha))
-        canvas.fillCircle(cx: dx, cy: dy, radius: dMax(2.2, 3.5 * vpScale), color: withAlpha(lightenColor(pal.accentRegen, 0.35), alpha))
+        if clearMap {
+            canvas.fillCircle(cx: dx, cy: dy, radius: dMax(5.2, 6.5 * vpScale), color: rgba(232.0, 62.0, 74.0, 0.96 * alpha))
+            canvas.fillCircle(cx: dx, cy: dy, radius: dMax(2.4, 3.1 * vpScale), color: rgba(255.0, 255.0, 255.0, alpha))
+        } else {
+            canvas.fillCircle(cx: dx, cy: dy, radius: dMax(4.5, 7.5 * vpScale), color: withAlpha(pal.accentRegen, 0.36 * alpha))
+            canvas.fillCircle(cx: dx, cy: dy, radius: dMax(2.2, 3.5 * vpScale), color: withAlpha(lightenColor(pal.accentRegen, 0.35), alpha))
+        }
     }
 }
 
@@ -461,9 +561,33 @@ private func drawNavRiderDelta(
     y: Double,
     vpScale: Double,
     alpha: Double,
-    accent: DashColor
+    accent: DashColor,
+    clearMap: Bool
 ) {
     let s = dMax(0.65, vpScale)
+    if clearMap {
+        // Authentic daylight map navigation puck: soft drop halo + crisp white disc + vivid blue arrow
+        let puckR = dMax(9.5, 11.5 * s)
+        canvas.drawRadialGlow(
+            cx: x,
+            cy: y + 1.0 * s,
+            radius: puckR * 1.55,
+            innerColor: rgba(12.0, 32.0, 64.0, 0.30 * alpha),
+            outerColor: rgba(12.0, 32.0, 64.0, 0.0)
+        )
+        canvas.fillCircle(cx: x, cy: y, radius: puckR, color: rgba(255.0, 255.0, 255.0, 0.98 * alpha))
+        canvas.drawArc(cx: x, cy: y, radius: puckR, startDeg: 0.0, endDeg: 360.0, color: rgba(22.0, 119.0, 255.0, 0.32 * alpha), lineWidth: dMax(1.2, 1.4 * s), cap: DashLineCap.butt)
+
+        let arrow = DashPath()
+        arrow.moveTo(x, y - 7.4 * s)
+        arrow.lineTo(x + 6.0 * s, y + 5.2 * s)
+        arrow.lineTo(x, y + 2.4 * s)
+        arrow.lineTo(x - 6.0 * s, y + 5.2 * s)
+        arrow.close()
+        canvas.fillPath(path: arrow, color: rgba(22.0, 119.0, 255.0, alpha))
+        return
+    }
+
     let cone = DashPath()
     cone.moveTo(x, y - 4.0 * s)
     cone.lineTo(x - 19.0 * s, y - 46.0 * s)
@@ -491,15 +615,37 @@ private func drawNavRiderDelta(
 
 private func drawNavNorthMarker(
     canvas: DashCanvas,
+    box: DashRect,
     mapRect: DashRect,
     riderX: Double,
     riderY: Double,
     vpScale: Double,
     alpha: Double,
     headingDeg: Double,
-    pal: DashThemePalette
+    pal: DashThemePalette,
+    visorBadge: Bool
 ) {
     let rad = (-headingDeg - 90.0) * DASH_PI / 180.0
+    if visorBadge {
+        let badgeR = dMax(11.0, 13.0 * vpScale)
+        let bx = box.maxX - 8.0 * vpScale - badgeR
+        let by = box.y + 8.0 * vpScale + badgeR
+        canvas.fillCircle(cx: bx, cy: by, radius: badgeR, color: rgba(8.0, 12.0, 19.0, 0.86 * alpha))
+        canvas.drawArc(cx: bx, cy: by, radius: badgeR, startDeg: 0.0, endDeg: 360.0, color: rgba(235.0, 174.0, 82.0, 0.72 * alpha), lineWidth: dMax(1.1, 1.2 * vpScale), cap: DashLineCap.butt)
+        let tipX = bx + dCos(rad) * (badgeR * 0.78)
+        let tipY = by + dSin(rad) * (badgeR * 0.78)
+        canvas.fillCircle(cx: tipX, cy: tipY, radius: dMax(2.0, 2.4 * vpScale), color: rgba(255.0, 92.0, 98.0, alpha))
+        canvas.drawText(
+            text: "N",
+            x: bx,
+            y: by,
+            size: dMax(9.5, 11.0 * vpScale),
+            weight: DashFontWeight.heavy,
+            color: rgba(255.0, 219.0, 145.0, alpha),
+            align: DashTextAlign.center
+        )
+        return
+    }
     let padX = 18.0 * vpScale
     let nx = dClamp(riderX + dCos(rad) * 62.0 * vpScale, mapRect.x + padX, mapRect.maxX - padX)
     let ny = dClamp(riderY + dSin(rad) * 44.0 * vpScale, mapRect.y + 24.0 * vpScale, mapRect.maxY - 34.0 * vpScale)
@@ -524,16 +670,117 @@ private func drawNavHeaderOverlay(
     s: TelemetrySnapshot,
     isActive: Bool,
     accent: DashColor,
-    pal: DashThemePalette
+    pal: DashThemePalette,
+    visorPlaque: Bool
 ) {
     let maneuver = isActive ? nav.maneuver : NavigationManeuver.straight
+    let glyphColor: DashColor
+    let primaryColor: DashColor
+    let secondaryColor: DashColor
+    let glyphCx: Double
+    let glyphCy: Double
+    let textX: Double
+    let primaryY: Double
+    let secondaryY: Double
+
+    if visorPlaque {
+        // Iron Man / JARVIS chamfered crimson-gold visor HUD plaque behind top-left turn guidance
+        let px = box.x + 6.0 * vpScale
+        let py = box.y + 6.0 * vpScale
+        let pw = dMin(box.width - 12.0 * vpScale, 206.0 * vpScale)
+        let ph = 68.0 * vpScale
+        let cut = 12.0 * vpScale
+        let cutSm = 7.0 * vpScale
+
+        let plaque = DashPath()
+        plaque.moveTo(px + cutSm, py)
+        plaque.lineTo(px + pw - cutSm, py)
+        plaque.lineTo(px + pw, py + cutSm)
+        plaque.lineTo(px + pw, py + ph - cut)
+        plaque.lineTo(px + pw - cut, py + ph)
+        plaque.lineTo(px, py + ph)
+        plaque.lineTo(px, py + cutSm)
+        plaque.close()
+
+        canvas.fillPath(path: plaque, color: rgba(8.0, 12.0, 19.0, 0.90 * alpha))
+
+        // Top crimson armor brow strip
+        let browH = 5.5 * vpScale
+        let brow = DashPath()
+        brow.moveTo(px + cutSm, py)
+        brow.lineTo(px + pw * 0.62, py)
+        brow.lineTo(px + pw * 0.57, py + browH)
+        brow.lineTo(px + 2.0 * vpScale, py + browH)
+        brow.lineTo(px, py + cutSm)
+        brow.close()
+        canvas.fillPath(path: brow, color: rgba(135.0, 26.0, 40.0, 0.96 * alpha))
+
+        // Outer crimson-red armor border + inner gold visor trim
+        canvas.strokePath(
+            path: plaque,
+            color: rgba(204.0, 58.0, 64.0, 0.92 * alpha),
+            lineWidth: dMax(1.4, 1.5 * vpScale),
+            cap: DashLineCap.butt,
+            join: DashLineJoin.bevel,
+            dash: nil
+        )
+
+        let goldTop = DashPath()
+        goldTop.moveTo(px + 2.5 * vpScale, py + ph * 0.66)
+        goldTop.lineTo(px + 2.5 * vpScale, py + cutSm + 1.0 * vpScale)
+        goldTop.lineTo(px + cutSm + 1.0 * vpScale, py + 2.5 * vpScale)
+        goldTop.lineTo(px + pw * 0.60, py + 2.5 * vpScale)
+        canvas.strokePath(
+            path: goldTop,
+            color: rgba(235.0, 174.0, 82.0, 0.95 * alpha),
+            lineWidth: dMax(1.3, 1.4 * vpScale),
+            cap: DashLineCap.butt,
+            join: DashLineJoin.bevel,
+            dash: nil
+        )
+
+        let goldBot = DashPath()
+        goldBot.moveTo(px + pw - 2.5 * vpScale, py + ph * 0.45)
+        goldBot.lineTo(px + pw - 2.5 * vpScale, py + ph - cut - 1.0 * vpScale)
+        goldBot.lineTo(px + pw - cut - 1.0 * vpScale, py + ph - 2.5 * vpScale)
+        goldBot.lineTo(px + pw * 0.56, py + ph - 2.5 * vpScale)
+        canvas.strokePath(
+            path: goldBot,
+            color: rgba(235.0, 174.0, 82.0, 0.92 * alpha),
+            lineWidth: dMax(1.2, 1.3 * vpScale),
+            cap: DashLineCap.butt,
+            join: DashLineJoin.bevel,
+            dash: nil
+        )
+
+        glyphCx = px + 26.0 * vpScale
+        glyphCy = py + 37.0 * vpScale
+        textX = px + 54.0 * vpScale
+        primaryY = py + 25.5 * vpScale
+        secondaryY = py + 53.5 * vpScale
+        glyphColor = nav.status == NavigationStatus.rerouting
+            ? rgba(255.0, 186.0, 66.0, alpha)
+            : (nav.status == NavigationStatus.arrived ? rgba(92.0, 236.0, 176.0, alpha) : rgba(255.0, 219.0, 138.0, alpha))
+        primaryColor = rgba(255.0, 255.0, 255.0, alpha)
+        secondaryColor = rgba(255.0, 224.0, 158.0, alpha)
+    } else {
+        glyphCx = box.x + 28.0 * vpScale
+        glyphCy = box.y + 39.0 * vpScale
+        textX = box.x + 56.0 * vpScale
+        primaryY = box.y + 27.0 * vpScale
+        secondaryY = box.y + 57.0 * vpScale
+        glyphColor = withAlpha(accent, alpha)
+        primaryColor = rgba(248.0, 251.0, 255.0, alpha)
+        secondaryColor = rgba(224.0, 240.0, 255.0, alpha)
+    }
+
     drawNavTurnGlyph(
         canvas: canvas,
-        cx: box.x + 28.0 * vpScale,
-        cy: box.y + 39.0 * vpScale,
-        scale: dMax(0.85, 1.52 * vpScale),
+        cx: glyphCx,
+        cy: glyphCy,
+        scale: dMax(0.85, 1.48 * vpScale),
         maneuver: maneuver,
-        color: withAlpha(accent, alpha)
+        color: glyphColor
     )
 
     let tScale = dMax(0.68, vpScale)
@@ -560,32 +807,32 @@ private func drawNavHeaderOverlay(
     } else {
         let distM = dClamp(nav.nextTurnDistanceMeters, 0.0, 100_000_000.0)
         primary = navFormatLargeTurnDist(distM)
-        primarySize = (distM >= 10_000.0 ? 31.0 : 34.0) * tScale
+        primarySize = (distM >= 10_000.0 ? 30.0 : 33.0) * tScale
         let road = nav.nextRoadName
         let prefix = navManeuverActionLabel(nav.maneuver)
         secondary = truncateLabel(road.isEmpty ? prefix : "\(prefix) \(road)", 8)
-        secondarySize = 18.5 * tScale
+        secondarySize = 18.0 * tScale
     }
 
     canvas.drawText(
         text: primary,
-        x: box.x + 56.0 * vpScale,
-        y: box.y + 27.0 * vpScale,
+        x: textX,
+        y: primaryY,
         size: primarySize,
         weight: DashFontWeight.heavy,
-        color: rgba(248.0, 251.0, 255.0, alpha),
+        color: primaryColor,
         align: DashTextAlign.left,
         monoDigits: true,
-        glowColor: withAlpha(accent, 0.32 * alpha),
+        glowColor: visorPlaque ? rgba(255.0, 210.0, 120.0, 0.24 * alpha) : withAlpha(accent, 0.32 * alpha),
         kern: -0.4
     )
     canvas.drawText(
         text: secondary,
-        x: box.x + 56.0 * vpScale,
-        y: box.y + 57.0 * vpScale,
+        x: textX,
+        y: secondaryY,
         size: secondarySize,
         weight: DashFontWeight.bold,
-        color: rgba(224.0, 240.0, 255.0, alpha),
+        color: secondaryColor,
         align: DashTextAlign.left,
         glowColor: rgba(0.0, 0.0, 0.0, 0.85 * alpha)
     )
@@ -599,33 +846,66 @@ private func drawNavFooterOverlay(
     nav: NavigationHUDState,
     isActive: Bool,
     accent: DashColor,
-    pal: DashThemePalette
+    pal: DashThemePalette,
+    visorPlaque: Bool
 ) {
-    let y = box.maxY - 13.0 * vpScale
-    let padX = 12.0 * vpScale
-    let fSize = dMax(10.5, 13.5 * vpScale)
+    let y = visorPlaque ? (box.maxY - 17.0 * vpScale) : (box.maxY - 13.0 * vpScale)
+    let padX = visorPlaque ? (14.0 * vpScale) : (12.0 * vpScale)
+    let fSize = dMax(10.5, 13.0 * vpScale)
 
     if isActive && nav.status != NavigationStatus.arrived {
-        canvas.drawText(
-            text: "余 \(navFormatRemainingDist(nav.remainingDistanceMeters))",
-            x: box.x + padX,
-            y: y,
-            size: fSize,
-            weight: DashFontWeight.heavy,
-            color: rgba(248.0, 251.0, 255.0, alpha),
-            align: DashTextAlign.left,
-            monoDigits: true
-        )
-        canvas.drawText(
-            text: navFormatRemainingTime(nav.remainingDurationSeconds),
-            x: box.maxX - padX,
-            y: y,
-            size: fSize,
-            weight: DashFontWeight.heavy,
-            color: withAlpha(lightenColor(accent, 0.18), alpha),
-            align: DashTextAlign.right,
-            monoDigits: true
-        )
+        if visorPlaque {
+            let pillH = 22.0 * vpScale
+            let pillY = y - pillH * 0.5
+            let pillR = 6.0 * vpScale
+            let leftW = dMin(box.width * 0.44, 92.0 * vpScale)
+            let rightW = dMin(box.width * 0.38, 76.0 * vpScale)
+            let leftRect = DashRect(x: box.x + 6.0 * vpScale, y: pillY, width: leftW, height: pillH)
+            let rightRect = DashRect(x: box.maxX - 6.0 * vpScale - rightW, y: pillY, width: rightW, height: pillH)
+            canvas.drawPill(rect: leftRect, fill: rgba(8.0, 12.0, 19.0, 0.86 * alpha), stroke: rgba(204.0, 58.0, 64.0, 0.78 * alpha), radius: pillR)
+            canvas.drawPill(rect: rightRect, fill: rgba(8.0, 12.0, 19.0, 0.86 * alpha), stroke: rgba(235.0, 174.0, 82.0, 0.78 * alpha), radius: pillR)
+            canvas.drawText(
+                text: "余 \(navFormatRemainingDist(nav.remainingDistanceMeters))",
+                x: leftRect.midX,
+                y: y,
+                size: fSize,
+                weight: DashFontWeight.heavy,
+                color: rgba(255.0, 255.0, 255.0, alpha),
+                align: DashTextAlign.center,
+                monoDigits: true
+            )
+            canvas.drawText(
+                text: navFormatRemainingTime(nav.remainingDurationSeconds),
+                x: rightRect.midX,
+                y: y,
+                size: fSize,
+                weight: DashFontWeight.heavy,
+                color: rgba(255.0, 219.0, 145.0, alpha),
+                align: DashTextAlign.center,
+                monoDigits: true
+            )
+        } else {
+            canvas.drawText(
+                text: "余 \(navFormatRemainingDist(nav.remainingDistanceMeters))",
+                x: box.x + padX,
+                y: y,
+                size: fSize,
+                weight: DashFontWeight.heavy,
+                color: rgba(248.0, 251.0, 255.0, alpha),
+                align: DashTextAlign.left,
+                monoDigits: true
+            )
+            canvas.drawText(
+                text: navFormatRemainingTime(nav.remainingDurationSeconds),
+                x: box.maxX - padX,
+                y: y,
+                size: fSize,
+                weight: DashFontWeight.heavy,
+                color: withAlpha(lightenColor(accent, 0.18), alpha),
+                align: DashTextAlign.right,
+                monoDigits: true
+            )
+        }
     } else if nav.status == NavigationStatus.arrived {
         canvas.drawText(
             text: "导航结束",

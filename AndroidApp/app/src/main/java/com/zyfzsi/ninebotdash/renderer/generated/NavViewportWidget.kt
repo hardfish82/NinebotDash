@@ -31,7 +31,7 @@ import com.zyfzsi.ninebotdash.renderer.*
 //   - Zero-cost short-circuit when collapsed (`!slot.isVisible`), smooth slide+fade during transitions.
 
 enum class NavFrameStyle {
-    SEAMLESS_VIGNETTE, SPORT_BEZEL
+    SEAMLESS_VIGNETTE, SPORT_BEZEL, CLEAR_MAP
 }
 
 fun drawNavViewportWidget(canvas: DashCanvas, slot: SlotPlacement, slideOffsetX: Double, ctx: DashThemeContext, pal: DashThemePalette, frameStyle: NavFrameStyle) {
@@ -74,18 +74,21 @@ fun drawNavViewportWidget(canvas: DashCanvas, slot: SlotPlacement, slideOffsetX:
     canvas.restore()
 
     // Frameless cluster integration (Spec v3.2: NO 4-sided web card border around navigation viewport!)
-    val edgeAccent = withAlpha(accent, (if (frameStyle == NavFrameStyle.SPORT_BEZEL) 0.72 else 0.52) * a)
-    val tickY = box.y + dMax(2.6, 3.0 * vpScale)
-    val pad = 12.0 * vpScale
-    val span = (if (frameStyle == NavFrameStyle.SPORT_BEZEL) 36.0 else 26.0) * vpScale
-    val lw = dMax(1.6, 2.0 * vpScale)
-    canvas.drawLine(x1 = box.x + pad, y1 = tickY, x2 = box.x + pad + span, y2 = tickY, color = edgeAccent, width = lw, cap = DashLineCap.ROUND)
-    if (frameStyle == NavFrameStyle.SEAMLESS_VIGNETTE) {
-        canvas.drawLine(x1 = box.maxX - pad - span, y1 = tickY, x2 = box.maxX - pad, y2 = tickY, color = edgeAccent, width = lw, cap = DashLineCap.ROUND)
+    if (frameStyle != NavFrameStyle.CLEAR_MAP) {
+        val edgeAccent = withAlpha(accent, (if (frameStyle == NavFrameStyle.SPORT_BEZEL) 0.72 else 0.52) * a)
+        val tickY = box.y + dMax(2.6, 3.0 * vpScale)
+        val pad = 12.0 * vpScale
+        val span = (if (frameStyle == NavFrameStyle.SPORT_BEZEL) 36.0 else 26.0) * vpScale
+        val lw = dMax(1.6, 2.0 * vpScale)
+        canvas.drawLine(x1 = box.x + pad, y1 = tickY, x2 = box.x + pad + span, y2 = tickY, color = edgeAccent, width = lw, cap = DashLineCap.ROUND)
+        if (frameStyle == NavFrameStyle.SEAMLESS_VIGNETTE) {
+            canvas.drawLine(x1 = box.maxX - pad - span, y1 = tickY, x2 = box.maxX - pad, y2 = tickY, color = edgeAccent, width = lw, cap = DashLineCap.ROUND)
+        }
     }
 }
 
 private fun drawMapNavContent(canvas: DashCanvas, box: DashRect, vpScale: Double, alpha: Double, nav: NavigationHUDState, s: TelemetrySnapshot, isActive: Boolean, accent: DashColor, pal: DashThemePalette, frameStyle: NavFrameStyle) {
+    val clearMap = frameStyle == NavFrameStyle.CLEAR_MAP && nav.hasMapBackdrop
     val bgCol = if (pal.isDark) withAlpha(pal.bgPrimary, alpha) else rgba(14.0, 22.0, 36.0, alpha)
     canvas.fillRect(rect = box, color = bgCol)
 
@@ -98,37 +101,45 @@ private fun drawMapNavContent(canvas: DashCanvas, box: DashRect, vpScale: Double
     drawNavHorizonGrid( canvas = canvas, riderX = riderX, riderY = riderY, vpScale = vpScale, headingDeg = heading, accent = accent, alpha = alpha )
 
     if (nav.hasMapBackdrop) {
-        val tilePx = 512.0
+        val tilePx = dMax(256.0, nav.mapBackdropTilePx)
         // Lockstep `vpScale` keeps raster streets aligned 1:1 with projected vector route points!
         val drawSize = tilePx * dMax(0.25, nav.mapBackdropScale) * vpScale
         val anchorX = 0.5 + (nav.mapBackdropOffsetX / tilePx)
         val anchorY = 0.5 + (nav.mapBackdropOffsetY / tilePx)
-        canvas.drawImage( name = "__nav_map_backdrop", cx = riderX, cy = riderY, width = drawSize, height = drawSize, anchorX = anchorX, anchorY = anchorY, rotationDeg = -heading, alpha = 0.92 * alpha )
-        canvas.fillRect(rect = box, color = rgba(2.0, 5.0, 11.0, 0.24 * alpha))
+        canvas.drawImage( name = "__nav_map_backdrop", cx = riderX, cy = riderY, width = drawSize, height = drawSize, anchorX = anchorX, anchorY = anchorY, rotationDeg = -heading, alpha = (if (clearMap) 1.0 else 0.92) * alpha )
+        val tint = if (clearMap) 0.06 else 0.24
+        canvas.fillRect(rect = box, color = rgba(2.0, 5.0, 11.0, tint * alpha))
     }
 
+    val isClearStyle = frameStyle == NavFrameStyle.CLEAR_MAP
     if (isActive) {
-        drawNavRouteRibbon( canvas = canvas, nav = nav, riderX = riderX, riderY = riderY, vpScale = vpScale, alpha = alpha, accent = accent, pal = pal )
+        drawNavRouteRibbon( canvas = canvas, nav = nav, riderX = riderX, riderY = riderY, vpScale = vpScale, alpha = alpha, accent = accent, pal = pal, clearMap = isClearStyle )
     }
 
-    drawNavRiderDelta(canvas = canvas, x = riderX, y = riderY, vpScale = vpScale, alpha = alpha, accent = accent)
-    drawNavNorthMarker( canvas = canvas, mapRect = mapRect, riderX = riderX, riderY = riderY, vpScale = vpScale, alpha = alpha, headingDeg = heading, pal = pal )
+    drawNavRiderDelta(canvas = canvas, x = riderX, y = riderY, vpScale = vpScale, alpha = alpha, accent = accent, clearMap = isClearStyle)
 
     // 4-edge OLED/Cluster scrims so map edges melt seamlessly into `pal.bgPrimary` with ZERO web box frame!
     val scrimBase = if (pal.isDark) pal.bgPrimary else rgba(14.0, 22.0, 36.0)
-    val topScrimH = 88.0 * vpScale
-    val botScrimH = 34.0 * vpScale
-    val sideScrimW = 16.0 * vpScale
+    val topScrimH = (if (clearMap) 22.0 else 88.0) * vpScale
+    val botScrimH = (if (clearMap) 18.0 else 34.0) * vpScale
+    val sideScrimW = (if (clearMap) 5.0 else 16.0) * vpScale
+    val sideShade = if (clearMap) 0.22 else 0.82
+    val topPeak = if (clearMap) 0.42 else 0.97
+    val topMid = if (clearMap) 0.16 else 0.84
+    val topMidpoint = if (clearMap) 0.45 else 0.72
+    val botMid = if (clearMap) 0.18 else 0.84
+    val botPeak = if (clearMap) 0.45 else 0.98
 
-    canvas.fillLinearGradient( rect = DashRect(x = box.x, y = box.y, width = box.width, height = topScrimH), x1 = box.midX, y1 = box.y, x2 = box.midX, y2 = box.y + topScrimH, colors = listOf(withAlpha(scrimBase, 0.97 * alpha), withAlpha(scrimBase, 0.84 * alpha), withAlpha(scrimBase, 0.0)), locations = listOf(0.0, 0.72, 1.0) )
-    canvas.fillLinearGradient( rect = DashRect(x = box.x, y = box.y + box.height - botScrimH, width = box.width, height = botScrimH), x1 = box.midX, y1 = box.maxY - botScrimH, x2 = box.midX, y2 = box.maxY, colors = listOf(withAlpha(scrimBase, 0.0), withAlpha(scrimBase, 0.84 * alpha), withAlpha(scrimBase, 0.98 * alpha)), locations = listOf(0.0, 0.58, 1.0) )
+    canvas.fillLinearGradient( rect = DashRect(x = box.x, y = box.y, width = box.width, height = topScrimH), x1 = box.midX, y1 = box.y, x2 = box.midX, y2 = box.y + topScrimH, colors = listOf(withAlpha(scrimBase, topPeak * alpha), withAlpha(scrimBase, topMid * alpha), withAlpha(scrimBase, 0.0)), locations = listOf(0.0, topMidpoint, 1.0) )
+    canvas.fillLinearGradient( rect = DashRect(x = box.x, y = box.y + box.height - botScrimH, width = box.width, height = botScrimH), x1 = box.midX, y1 = box.maxY - botScrimH, x2 = box.midX, y2 = box.maxY, colors = listOf(withAlpha(scrimBase, 0.0), withAlpha(scrimBase, botMid * alpha), withAlpha(scrimBase, botPeak * alpha)), locations = listOf(0.0, 0.58, 1.0) )
     if (pal.isDark) {
-        canvas.fillLinearGradient( rect = DashRect(x = box.x, y = box.y, width = sideScrimW, height = box.height), x1 = box.x, y1 = box.midY, x2 = box.x + sideScrimW, y2 = box.midY, colors = listOf(withAlpha(scrimBase, 0.82 * alpha), withAlpha(scrimBase, 0.0)), locations = listOf(0.0, 1.0) )
-        canvas.fillLinearGradient( rect = DashRect(x = box.maxX - sideScrimW, y = box.y, width = sideScrimW, height = box.height), x1 = box.maxX - sideScrimW, y1 = box.midY, x2 = box.maxX, y2 = box.midY, colors = listOf(withAlpha(scrimBase, 0.0), withAlpha(scrimBase, 0.82 * alpha)), locations = listOf(0.0, 1.0) )
+        canvas.fillLinearGradient( rect = DashRect(x = box.x, y = box.y, width = sideScrimW, height = box.height), x1 = box.x, y1 = box.midY, x2 = box.x + sideScrimW, y2 = box.midY, colors = listOf(withAlpha(scrimBase, sideShade * alpha), withAlpha(scrimBase, 0.0)), locations = listOf(0.0, 1.0) )
+        canvas.fillLinearGradient( rect = DashRect(x = box.maxX - sideScrimW, y = box.y, width = sideScrimW, height = box.height), x1 = box.maxX - sideScrimW, y1 = box.midY, x2 = box.maxX, y2 = box.midY, colors = listOf(withAlpha(scrimBase, 0.0), withAlpha(scrimBase, sideShade * alpha)), locations = listOf(0.0, 1.0) )
     }
 
-    drawNavHeaderOverlay( canvas = canvas, box = box, vpScale = vpScale, alpha = alpha, nav = nav, s = s, isActive = isActive, accent = accent, pal = pal )
-    drawNavFooterOverlay( canvas = canvas, box = box, vpScale = vpScale, alpha = alpha, nav = nav, isActive = isActive, accent = accent, pal = pal )
+    drawNavHeaderOverlay( canvas = canvas, box = box, vpScale = vpScale, alpha = alpha, nav = nav, s = s, isActive = isActive, accent = accent, pal = pal, visorPlaque = isClearStyle )
+    drawNavNorthMarker( canvas = canvas, box = box, mapRect = mapRect, riderX = riderX, riderY = riderY, vpScale = vpScale, alpha = alpha, headingDeg = heading, pal = pal, visorBadge = isClearStyle )
+    drawNavFooterOverlay( canvas = canvas, box = box, vpScale = vpScale, alpha = alpha, nav = nav, isActive = isActive, accent = accent, pal = pal, visorPlaque = isClearStyle )
 }
 
 private fun drawSimpleNavContent(canvas: DashCanvas, box: DashRect, vpScale: Double, alpha: Double, nav: NavigationHUDState, s: TelemetrySnapshot, isActive: Boolean, accent: DashColor, pal: DashThemePalette, frameStyle: NavFrameStyle) {
@@ -209,7 +220,18 @@ private fun drawNavHorizonGrid(canvas: DashCanvas, riderX: Double, riderY: Doubl
     canvas.drawArc(cx = riderX, cy = riderY, radius = 84.0 * vpScale, startDeg = 210.0, endDeg = 330.0, color = withAlpha(accent, 0.14 * alpha), lineWidth = lw, cap = DashLineCap.ROUND)
 }
 
-private fun drawNavRouteRibbon(canvas: DashCanvas, nav: NavigationHUDState, riderX: Double, riderY: Double, vpScale: Double, alpha: Double, accent: DashColor, pal: DashThemePalette) {
+private fun navRouteSqrt(v: Double): Double {
+    if (v <= 0.0) {
+        return 0.0
+    }
+    var x = if (v > 1.0) v * 0.5 else 1.0
+    for (step in 0..7) {
+        x = 0.5 * (x + v / x)
+    }
+    return x
+}
+
+private fun drawNavRouteRibbon(canvas: DashCanvas, nav: NavigationHUDState, riderX: Double, riderY: Double, vpScale: Double, alpha: Double, accent: DashColor, pal: DashThemePalette, clearMap: Boolean) {
     if (nav.passedPoints.size >= 2) {
         val passed = DashPath()
         var started = false
@@ -224,8 +246,13 @@ private fun drawNavRouteRibbon(canvas: DashCanvas, nav: NavigationHUDState, ride
             }
         }
         if (started) {
-            val d = dMax(3.0, 5.0 * vpScale)
-            canvas.strokePath( path = passed, color = rgba(146.0, 166.0, 192.0, 0.55 * alpha), lineWidth = dMax(2.0, 3.0 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = listOf(d, d) )
+            if (clearMap) {
+                canvas.strokePath( path = passed, color = rgba(126.0, 138.0, 154.0, 0.80 * alpha), lineWidth = dMax(5.8, 7.6 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null )
+                canvas.strokePath( path = passed, color = rgba(182.0, 192.0, 204.0, 0.92 * alpha), lineWidth = dMax(3.8, 5.2 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null )
+            } else {
+                val d = dMax(3.0, 5.0 * vpScale)
+                canvas.strokePath( path = passed, color = rgba(146.0, 166.0, 192.0, 0.55 * alpha), lineWidth = dMax(2.0, 3.0 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = listOf(d, d) )
+            }
         }
     }
 
@@ -243,29 +270,98 @@ private fun drawNavRouteRibbon(canvas: DashCanvas, nav: NavigationHUDState, ride
             }
         }
         if (started) {
-            canvas.strokePath(path = path, color = withAlpha(accent, 0.26 * alpha), lineWidth = dMax(6.0, 12.0 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
-            canvas.strokePath(path = path, color = withAlpha(accent, 0.94 * alpha), lineWidth = dMax(3.0, 5.2 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
-            canvas.strokePath(path = path, color = rgba(255.0, 255.0, 255.0, 0.90 * alpha), lineWidth = dMax(1.4, 2.0 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
+            if (clearMap) {
+                val isRerouting = nav.status == NavigationStatus.REROUTING
+                val routeOuter = if (isRerouting) rgba(186.0, 94.0, 8.0, 0.96 * alpha) else rgba(0.0, 126.0, 82.0, 0.96 * alpha)
+                val routeInner = if (isRerouting) rgba(245.0, 158.0, 11.0, 0.98 * alpha) else rgba(0.0, 196.0, 122.0, 0.98 * alpha)
+                canvas.strokePath(path = path, color = routeOuter, lineWidth = dMax(8.2, 9.8 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
+                canvas.strokePath(path = path, color = routeInner, lineWidth = dMax(5.4, 6.8 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
+
+                // Crisp white directional chevrons along the route ribbon
+                val spacing = dMax(24.0, 32.0 * vpScale)
+                var accum = spacing * 0.45
+                val chevSize = dMax(2.2, 2.7 * vpScale)
+                val chevLw = dMax(1.3, 1.6 * vpScale)
+                for (idx in 0 until (nav.upcomingPoints.size - 1)) {
+                    val p0 = nav.upcomingPoints[idx]
+                    val p1 = nav.upcomingPoints[idx + 1]
+                    val x0 = riderX + p0.x * vpScale
+                    val y0 = riderY + p0.y * vpScale
+                    val dx = (p1.x - p0.x) * vpScale
+                    val dy = (p1.y - p0.y) * vpScale
+                    val segLen = navRouteSqrt(dx * dx + dy * dy)
+                    if (segLen < 2.0) {
+                        continue
+                    }
+                    val ux = dx / segLen
+                    val uy = dy / segLen
+                    val nx = -uy
+                    val ny = ux
+                    var distAlong = spacing - accum
+                    while (distAlong <= segLen) {
+                        val cx = x0 + ux * distAlong
+                        val cy = y0 + uy * distAlong
+                        val chev = DashPath()
+                        chev.moveTo(cx - ux * chevSize + nx * chevSize * 0.85, cy - uy * chevSize + ny * chevSize * 0.85)
+                        chev.lineTo(cx + ux * chevSize * 0.65, cy + uy * chevSize * 0.65)
+                        chev.lineTo(cx - ux * chevSize - nx * chevSize * 0.85, cy - uy * chevSize - ny * chevSize * 0.85)
+                        canvas.strokePath(path = chev, color = rgba(255.0, 255.0, 255.0, 0.94 * alpha), lineWidth = chevLw, cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
+                        distAlong += spacing
+                    }
+                    accum = dRem(accum + segLen, spacing)
+                }
+            } else {
+                canvas.strokePath(path = path, color = withAlpha(accent, 0.26 * alpha), lineWidth = dMax(6.0, 12.0 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
+                canvas.strokePath(path = path, color = withAlpha(accent, 0.94 * alpha), lineWidth = dMax(3.0, 5.2 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
+                canvas.strokePath(path = path, color = rgba(255.0, 255.0, 255.0, 0.90 * alpha), lineWidth = dMax(1.4, 2.0 * vpScale), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
+            }
         }
     }
 
     if (nav.hasNextTurnPoint) {
         val tx = riderX + nav.nextTurnX * vpScale
         val ty = riderY + nav.nextTurnY * vpScale
-        canvas.fillCircle(cx = tx, cy = ty, radius = dMax(3.5, 6.0 * vpScale), color = withAlpha(pal.accentWarn, 0.34 * alpha))
-        canvas.fillCircle(cx = tx, cy = ty, radius = dMax(2.0, 3.0 * vpScale), color = rgba(255.0, 255.0, 255.0, alpha))
+        if (clearMap) {
+            canvas.fillCircle(cx = tx, cy = ty, radius = dMax(4.6, 5.8 * vpScale), color = rgba(22.0, 119.0, 255.0, 0.96 * alpha))
+            canvas.fillCircle(cx = tx, cy = ty, radius = dMax(2.3, 3.0 * vpScale), color = rgba(255.0, 255.0, 255.0, alpha))
+        } else {
+            canvas.fillCircle(cx = tx, cy = ty, radius = dMax(3.5, 6.0 * vpScale), color = withAlpha(pal.accentWarn, 0.34 * alpha))
+            canvas.fillCircle(cx = tx, cy = ty, radius = dMax(2.0, 3.0 * vpScale), color = rgba(255.0, 255.0, 255.0, alpha))
+        }
     }
 
     if (nav.hasDestPoint) {
         val dx = riderX + nav.destX * vpScale
         val dy = riderY + nav.destY * vpScale
-        canvas.fillCircle(cx = dx, cy = dy, radius = dMax(4.5, 7.5 * vpScale), color = withAlpha(pal.accentRegen, 0.36 * alpha))
-        canvas.fillCircle(cx = dx, cy = dy, radius = dMax(2.2, 3.5 * vpScale), color = withAlpha(lightenColor(pal.accentRegen, 0.35), alpha))
+        if (clearMap) {
+            canvas.fillCircle(cx = dx, cy = dy, radius = dMax(5.2, 6.5 * vpScale), color = rgba(232.0, 62.0, 74.0, 0.96 * alpha))
+            canvas.fillCircle(cx = dx, cy = dy, radius = dMax(2.4, 3.1 * vpScale), color = rgba(255.0, 255.0, 255.0, alpha))
+        } else {
+            canvas.fillCircle(cx = dx, cy = dy, radius = dMax(4.5, 7.5 * vpScale), color = withAlpha(pal.accentRegen, 0.36 * alpha))
+            canvas.fillCircle(cx = dx, cy = dy, radius = dMax(2.2, 3.5 * vpScale), color = withAlpha(lightenColor(pal.accentRegen, 0.35), alpha))
+        }
     }
 }
 
-private fun drawNavRiderDelta(canvas: DashCanvas, x: Double, y: Double, vpScale: Double, alpha: Double, accent: DashColor) {
+private fun drawNavRiderDelta(canvas: DashCanvas, x: Double, y: Double, vpScale: Double, alpha: Double, accent: DashColor, clearMap: Boolean) {
     val s = dMax(0.65, vpScale)
+    if (clearMap) {
+        // Authentic daylight map navigation puck: soft drop halo + crisp white disc + vivid blue arrow
+        val puckR = dMax(9.5, 11.5 * s)
+        canvas.drawRadialGlow( cx = x, cy = y + 1.0 * s, radius = puckR * 1.55, innerColor = rgba(12.0, 32.0, 64.0, 0.30 * alpha), outerColor = rgba(12.0, 32.0, 64.0, 0.0) )
+        canvas.fillCircle(cx = x, cy = y, radius = puckR, color = rgba(255.0, 255.0, 255.0, 0.98 * alpha))
+        canvas.drawArc(cx = x, cy = y, radius = puckR, startDeg = 0.0, endDeg = 360.0, color = rgba(22.0, 119.0, 255.0, 0.32 * alpha), lineWidth = dMax(1.2, 1.4 * s), cap = DashLineCap.BUTT)
+
+        val arrow = DashPath()
+        arrow.moveTo(x, y - 7.4 * s)
+        arrow.lineTo(x + 6.0 * s, y + 5.2 * s)
+        arrow.lineTo(x, y + 2.4 * s)
+        arrow.lineTo(x - 6.0 * s, y + 5.2 * s)
+        arrow.close()
+        canvas.fillPath(path = arrow, color = rgba(22.0, 119.0, 255.0, alpha))
+        return
+    }
+
     val cone = DashPath()
     cone.moveTo(x, y - 4.0 * s)
     cone.lineTo(x - 19.0 * s, y - 46.0 * s)
@@ -286,17 +382,106 @@ private fun drawNavRiderDelta(canvas: DashCanvas, x: Double, y: Double, vpScale:
     canvas.strokePath(path = ship, color = withAlpha(accent, alpha), lineWidth = dMax(1.4, 1.8 * s), cap = DashLineCap.ROUND, join = DashLineJoin.ROUND, dash = null)
 }
 
-private fun drawNavNorthMarker(canvas: DashCanvas, mapRect: DashRect, riderX: Double, riderY: Double, vpScale: Double, alpha: Double, headingDeg: Double, pal: DashThemePalette) {
+private fun drawNavNorthMarker(canvas: DashCanvas, box: DashRect, mapRect: DashRect, riderX: Double, riderY: Double, vpScale: Double, alpha: Double, headingDeg: Double, pal: DashThemePalette, visorBadge: Boolean) {
     val rad = (-headingDeg - 90.0) * DASH_PI / 180.0
+    if (visorBadge) {
+        val badgeR = dMax(11.0, 13.0 * vpScale)
+        val bx = box.maxX - 8.0 * vpScale - badgeR
+        val by = box.y + 8.0 * vpScale + badgeR
+        canvas.fillCircle(cx = bx, cy = by, radius = badgeR, color = rgba(8.0, 12.0, 19.0, 0.86 * alpha))
+        canvas.drawArc(cx = bx, cy = by, radius = badgeR, startDeg = 0.0, endDeg = 360.0, color = rgba(235.0, 174.0, 82.0, 0.72 * alpha), lineWidth = dMax(1.1, 1.2 * vpScale), cap = DashLineCap.BUTT)
+        val tipX = bx + dCos(rad) * (badgeR * 0.78)
+        val tipY = by + dSin(rad) * (badgeR * 0.78)
+        canvas.fillCircle(cx = tipX, cy = tipY, radius = dMax(2.0, 2.4 * vpScale), color = rgba(255.0, 92.0, 98.0, alpha))
+        canvas.drawText( text = "N", x = bx, y = by, size = dMax(9.5, 11.0 * vpScale), weight = DashFontWeight.HEAVY, color = rgba(255.0, 219.0, 145.0, alpha), align = DashTextAlign.CENTER )
+        return
+    }
     val padX = 18.0 * vpScale
     val nx = dClamp(riderX + dCos(rad) * 62.0 * vpScale, mapRect.x + padX, mapRect.maxX - padX)
     val ny = dClamp(riderY + dSin(rad) * 44.0 * vpScale, mapRect.y + 24.0 * vpScale, mapRect.maxY - 34.0 * vpScale)
     canvas.drawText( text = "N", x = nx, y = ny, size = dMax(10.0, 12.5 * vpScale), weight = DashFontWeight.HEAVY, color = withAlpha(lightenColor(pal.accentDanger, 0.25), alpha), align = DashTextAlign.CENTER, glowColor = rgba(0.0, 0.0, 0.0, 0.90 * alpha) )
 }
 
-private fun drawNavHeaderOverlay(canvas: DashCanvas, box: DashRect, vpScale: Double, alpha: Double, nav: NavigationHUDState, s: TelemetrySnapshot, isActive: Boolean, accent: DashColor, pal: DashThemePalette) {
+private fun drawNavHeaderOverlay(canvas: DashCanvas, box: DashRect, vpScale: Double, alpha: Double, nav: NavigationHUDState, s: TelemetrySnapshot, isActive: Boolean, accent: DashColor, pal: DashThemePalette, visorPlaque: Boolean) {
     val maneuver = if (isActive) nav.maneuver else NavigationManeuver.STRAIGHT
-    drawNavTurnGlyph( canvas = canvas, cx = box.x + 28.0 * vpScale, cy = box.y + 39.0 * vpScale, scale = dMax(0.85, 1.52 * vpScale), maneuver = maneuver, color = withAlpha(accent, alpha) )
+    val glyphColor: DashColor
+    val primaryColor: DashColor
+    val secondaryColor: DashColor
+    val glyphCx: Double
+    val glyphCy: Double
+    val textX: Double
+    val primaryY: Double
+    val secondaryY: Double
+
+    if (visorPlaque) {
+        // Iron Man / JARVIS chamfered crimson-gold visor HUD plaque behind top-left turn guidance
+        val px = box.x + 6.0 * vpScale
+        val py = box.y + 6.0 * vpScale
+        val pw = dMin(box.width - 12.0 * vpScale, 206.0 * vpScale)
+        val ph = 68.0 * vpScale
+        val cut = 12.0 * vpScale
+        val cutSm = 7.0 * vpScale
+
+        val plaque = DashPath()
+        plaque.moveTo(px + cutSm, py)
+        plaque.lineTo(px + pw - cutSm, py)
+        plaque.lineTo(px + pw, py + cutSm)
+        plaque.lineTo(px + pw, py + ph - cut)
+        plaque.lineTo(px + pw - cut, py + ph)
+        plaque.lineTo(px, py + ph)
+        plaque.lineTo(px, py + cutSm)
+        plaque.close()
+
+        canvas.fillPath(path = plaque, color = rgba(8.0, 12.0, 19.0, 0.90 * alpha))
+
+        // Top crimson armor brow strip
+        val browH = 5.5 * vpScale
+        val brow = DashPath()
+        brow.moveTo(px + cutSm, py)
+        brow.lineTo(px + pw * 0.62, py)
+        brow.lineTo(px + pw * 0.57, py + browH)
+        brow.lineTo(px + 2.0 * vpScale, py + browH)
+        brow.lineTo(px, py + cutSm)
+        brow.close()
+        canvas.fillPath(path = brow, color = rgba(135.0, 26.0, 40.0, 0.96 * alpha))
+
+        // Outer crimson-red armor border + inner gold visor trim
+        canvas.strokePath( path = plaque, color = rgba(204.0, 58.0, 64.0, 0.92 * alpha), lineWidth = dMax(1.4, 1.5 * vpScale), cap = DashLineCap.BUTT, join = DashLineJoin.BEVEL, dash = null )
+
+        val goldTop = DashPath()
+        goldTop.moveTo(px + 2.5 * vpScale, py + ph * 0.66)
+        goldTop.lineTo(px + 2.5 * vpScale, py + cutSm + 1.0 * vpScale)
+        goldTop.lineTo(px + cutSm + 1.0 * vpScale, py + 2.5 * vpScale)
+        goldTop.lineTo(px + pw * 0.60, py + 2.5 * vpScale)
+        canvas.strokePath( path = goldTop, color = rgba(235.0, 174.0, 82.0, 0.95 * alpha), lineWidth = dMax(1.3, 1.4 * vpScale), cap = DashLineCap.BUTT, join = DashLineJoin.BEVEL, dash = null )
+
+        val goldBot = DashPath()
+        goldBot.moveTo(px + pw - 2.5 * vpScale, py + ph * 0.45)
+        goldBot.lineTo(px + pw - 2.5 * vpScale, py + ph - cut - 1.0 * vpScale)
+        goldBot.lineTo(px + pw - cut - 1.0 * vpScale, py + ph - 2.5 * vpScale)
+        goldBot.lineTo(px + pw * 0.56, py + ph - 2.5 * vpScale)
+        canvas.strokePath( path = goldBot, color = rgba(235.0, 174.0, 82.0, 0.92 * alpha), lineWidth = dMax(1.2, 1.3 * vpScale), cap = DashLineCap.BUTT, join = DashLineJoin.BEVEL, dash = null )
+
+        glyphCx = px + 26.0 * vpScale
+        glyphCy = py + 37.0 * vpScale
+        textX = px + 54.0 * vpScale
+        primaryY = py + 25.5 * vpScale
+        secondaryY = py + 53.5 * vpScale
+        glyphColor = if (nav.status == NavigationStatus.REROUTING) rgba(255.0, 186.0, 66.0, alpha) else (if (nav.status == NavigationStatus.ARRIVED) rgba(92.0, 236.0, 176.0, alpha) else rgba(255.0, 219.0, 138.0, alpha))
+        primaryColor = rgba(255.0, 255.0, 255.0, alpha)
+        secondaryColor = rgba(255.0, 224.0, 158.0, alpha)
+    } else {
+        glyphCx = box.x + 28.0 * vpScale
+        glyphCy = box.y + 39.0 * vpScale
+        textX = box.x + 56.0 * vpScale
+        primaryY = box.y + 27.0 * vpScale
+        secondaryY = box.y + 57.0 * vpScale
+        glyphColor = withAlpha(accent, alpha)
+        primaryColor = rgba(248.0, 251.0, 255.0, alpha)
+        secondaryColor = rgba(224.0, 240.0, 255.0, alpha)
+    }
+
+    drawNavTurnGlyph( canvas = canvas, cx = glyphCx, cy = glyphCy, scale = dMax(0.85, 1.48 * vpScale), maneuver = maneuver, color = glyphColor )
 
     val tScale = dMax(0.68, vpScale)
     val primary: String
@@ -322,25 +507,39 @@ private fun drawNavHeaderOverlay(canvas: DashCanvas, box: DashRect, vpScale: Dou
     } else {
         val distM = dClamp(nav.nextTurnDistanceMeters, 0.0, 100_000_000.0)
         primary = navFormatLargeTurnDist(distM)
-        primarySize = (if (distM >= 10_000.0) 31.0 else 34.0) * tScale
+        primarySize = (if (distM >= 10_000.0) 30.0 else 33.0) * tScale
         val road = nav.nextRoadName
         val prefix = navManeuverActionLabel(nav.maneuver)
         secondary = truncateLabel(if (road.isEmpty()) prefix else "${prefix} ${road}", 8)
-        secondarySize = 18.5 * tScale
+        secondarySize = 18.0 * tScale
     }
 
-    canvas.drawText( text = primary, x = box.x + 56.0 * vpScale, y = box.y + 27.0 * vpScale, size = primarySize, weight = DashFontWeight.HEAVY, color = rgba(248.0, 251.0, 255.0, alpha), align = DashTextAlign.LEFT, monoDigits = true, glowColor = withAlpha(accent, 0.32 * alpha), kern = -0.4 )
-    canvas.drawText( text = secondary, x = box.x + 56.0 * vpScale, y = box.y + 57.0 * vpScale, size = secondarySize, weight = DashFontWeight.BOLD, color = rgba(224.0, 240.0, 255.0, alpha), align = DashTextAlign.LEFT, glowColor = rgba(0.0, 0.0, 0.0, 0.85 * alpha) )
+    canvas.drawText( text = primary, x = textX, y = primaryY, size = primarySize, weight = DashFontWeight.HEAVY, color = primaryColor, align = DashTextAlign.LEFT, monoDigits = true, glowColor = if (visorPlaque) rgba(255.0, 210.0, 120.0, 0.24 * alpha) else withAlpha(accent, 0.32 * alpha), kern = -0.4 )
+    canvas.drawText( text = secondary, x = textX, y = secondaryY, size = secondarySize, weight = DashFontWeight.BOLD, color = secondaryColor, align = DashTextAlign.LEFT, glowColor = rgba(0.0, 0.0, 0.0, 0.85 * alpha) )
 }
 
-private fun drawNavFooterOverlay(canvas: DashCanvas, box: DashRect, vpScale: Double, alpha: Double, nav: NavigationHUDState, isActive: Boolean, accent: DashColor, pal: DashThemePalette) {
-    val y = box.maxY - 13.0 * vpScale
-    val padX = 12.0 * vpScale
-    val fSize = dMax(10.5, 13.5 * vpScale)
+private fun drawNavFooterOverlay(canvas: DashCanvas, box: DashRect, vpScale: Double, alpha: Double, nav: NavigationHUDState, isActive: Boolean, accent: DashColor, pal: DashThemePalette, visorPlaque: Boolean) {
+    val y = if (visorPlaque) (box.maxY - 17.0 * vpScale) else (box.maxY - 13.0 * vpScale)
+    val padX = if (visorPlaque) (14.0 * vpScale) else (12.0 * vpScale)
+    val fSize = dMax(10.5, 13.0 * vpScale)
 
     if (isActive && nav.status != NavigationStatus.ARRIVED) {
-        canvas.drawText( text = "余 ${navFormatRemainingDist(nav.remainingDistanceMeters)}", x = box.x + padX, y = y, size = fSize, weight = DashFontWeight.HEAVY, color = rgba(248.0, 251.0, 255.0, alpha), align = DashTextAlign.LEFT, monoDigits = true )
-        canvas.drawText( text = navFormatRemainingTime(nav.remainingDurationSeconds), x = box.maxX - padX, y = y, size = fSize, weight = DashFontWeight.HEAVY, color = withAlpha(lightenColor(accent, 0.18), alpha), align = DashTextAlign.RIGHT, monoDigits = true )
+        if (visorPlaque) {
+            val pillH = 22.0 * vpScale
+            val pillY = y - pillH * 0.5
+            val pillR = 6.0 * vpScale
+            val leftW = dMin(box.width * 0.44, 92.0 * vpScale)
+            val rightW = dMin(box.width * 0.38, 76.0 * vpScale)
+            val leftRect = DashRect(x = box.x + 6.0 * vpScale, y = pillY, width = leftW, height = pillH)
+            val rightRect = DashRect(x = box.maxX - 6.0 * vpScale - rightW, y = pillY, width = rightW, height = pillH)
+            canvas.drawPill(rect = leftRect, fill = rgba(8.0, 12.0, 19.0, 0.86 * alpha), stroke = rgba(204.0, 58.0, 64.0, 0.78 * alpha), radius = pillR)
+            canvas.drawPill(rect = rightRect, fill = rgba(8.0, 12.0, 19.0, 0.86 * alpha), stroke = rgba(235.0, 174.0, 82.0, 0.78 * alpha), radius = pillR)
+            canvas.drawText( text = "余 ${navFormatRemainingDist(nav.remainingDistanceMeters)}", x = leftRect.midX, y = y, size = fSize, weight = DashFontWeight.HEAVY, color = rgba(255.0, 255.0, 255.0, alpha), align = DashTextAlign.CENTER, monoDigits = true )
+            canvas.drawText( text = navFormatRemainingTime(nav.remainingDurationSeconds), x = rightRect.midX, y = y, size = fSize, weight = DashFontWeight.HEAVY, color = rgba(255.0, 219.0, 145.0, alpha), align = DashTextAlign.CENTER, monoDigits = true )
+        } else {
+            canvas.drawText( text = "余 ${navFormatRemainingDist(nav.remainingDistanceMeters)}", x = box.x + padX, y = y, size = fSize, weight = DashFontWeight.HEAVY, color = rgba(248.0, 251.0, 255.0, alpha), align = DashTextAlign.LEFT, monoDigits = true )
+            canvas.drawText( text = navFormatRemainingTime(nav.remainingDurationSeconds), x = box.maxX - padX, y = y, size = fSize, weight = DashFontWeight.HEAVY, color = withAlpha(lightenColor(accent, 0.18), alpha), align = DashTextAlign.RIGHT, monoDigits = true )
+        }
     } else if (nav.status == NavigationStatus.ARRIVED) {
         canvas.drawText( text = "导航结束", x = box.midX, y = y, size = fSize, weight = DashFontWeight.HEAVY, color = withAlpha(pal.accentRegen, alpha), align = DashTextAlign.CENTER )
     }

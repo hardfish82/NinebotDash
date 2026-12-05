@@ -1757,6 +1757,124 @@ if let screensDir = parseArg("--dump-screens") {
     exit(0)
 }
 
+if let promoDir = parseArg("--dump-promo-frames") {
+    let renderer = DashboardRenderer()
+    let theme = DashboardTheme.fromSaved(parseArg("--theme") ?? "crimsonvisor") ?? .crimsonVisor
+    let screen = DashScreenProfile.fromKey(parseArg("--screen")) ?? .fiveInch
+    try FileManager.default.createDirectory(atPath: promoDir, withIntermediateDirectories: true)
+
+    let fps = 30
+    let totalFrames = 360 // 12 seconds @ 30fps
+    let baseTime = Date().timeIntervalSince1970
+
+    for frame in 0..<totalFrames {
+        let t = Double(frame) / Double(fps)
+        let now = baseTime + t
+        let speed: Double
+        let power: Double
+        let nav: NavigationHUDState?
+
+        if t < 1.6 {
+            // Standstill idle: showcase 3D recessed Arc Reactor & clean Iron Man visor layout
+            speed = 0.0
+            power = 0.0
+            nav = nil
+        } else if t < 6.4 {
+            // Smooth acceleration 0 -> 74 km/h with rising cyan-to-gold misted energy injection
+            let u = (t - 1.6) / 4.8
+            let ease = u * u * (3.0 - 2.0 * u)
+            speed = 74.0 * ease
+            power = 2850.0 * sin(min(1.0, u * 1.15) * .pi * 0.5)
+            nav = nil
+        } else if t < 8.8 {
+            // Smooth regen braking 74 -> 24 km/h with emerald reverse mist flow
+            let u = (t - 6.4) / 2.4
+            let ease = u * u * (3.0 - 2.0 * u)
+            speed = 74.0 - 50.0 * ease
+            power = -780.0 * sin(u * .pi)
+            nav = nil
+        } else {
+            // Live navigation mode with crimson-gold visor plaque & emerald route ribbon
+            let u = (t - 8.8) / 3.2
+            speed = 38.0 + 6.0 * sin(u * .pi)
+            power = 1120.0 + 320.0 * sin(u * .pi)
+            let distM = max(35.0, 125.0 - u * 90.0)
+            let shiftY = u * 24.0
+            nav = NavigationHUDState(
+                status: .navigating,
+                travelMode: .electrobike,
+                destinationName: "王府井步行街",
+                maneuver: .left,
+                nextTurnDistanceMeters: distM,
+                nextRoadName: "阜荣街辅路",
+                remainingDistanceMeters: max(1200.0, 7500.0 - u * 120.0),
+                remainingDurationSeconds: 1380.0,
+                mapHeadingDeg: 311.0 - u * 4.0,
+                upcomingPoints: [
+                    NavigationMapPoint(x: 0.0, y: 0.0),
+                    NavigationMapPoint(x: 0.0, y: -58.0 + shiftY),
+                    NavigationMapPoint(x: -62.0, y: -58.0 + shiftY)
+                ],
+                passedPoints: [
+                    NavigationMapPoint(x: 0.0, y: 54.0),
+                    NavigationMapPoint(x: 0.0, y: 0.0)
+                ],
+                hasNextTurnPoint: true,
+                nextTurnX: 0.0,
+                nextTurnY: -58.0 + shiftY
+            )
+        }
+
+        let snap = TelemetrySnapshot(
+            speedKmh: speed,
+            maxSpeedKmh: max(74.0, speed),
+            avgSpeedKmh: 38.4,
+            tripDistanceKm: 14.20 + t * 0.015,
+            tripDurationSec: 1260.0 + t,
+            altitudeMeters: 44.0,
+            headingDegrees: 128.0,
+            gpsAccuracyMeters: 2.8,
+            hasGPSFix: true,
+            leanAngleDeg: 0.0,
+            maxLeftLeanDeg: 0.0,
+            maxRightLeanDeg: 0.0,
+            longitudinalG: power / 6500.0,
+            telemetrySource: .vehicleBLE,
+            vehiclePowerWatts: power,
+            peakPowerWatts: 2850.0,
+            peakRegenWatts: -780.0,
+            vehicleBatteryPercent: 84,
+            vehicleBatteryVoltage: 76.2,
+            batterySourceKind: .vehicleBLE,
+            batteryNominalVoltage: 72,
+            batteryIsEstimated: false,
+            vehicleRangeKm: 61.2,
+            vehicleMainPowerOn: true,
+            bleConnected: true,
+            batteryLevel: 0.84,
+            isCharging: false,
+            speedHistory: [12, 24, 38, 52, 66, speed],
+            timestamp: Date(timeIntervalSince1970: now),
+            isSimulated: false,
+            dashboardConnected: true,
+            maxScaleKmh: 80.0,
+            navigation: nav,
+            tirePressure: .samplePreview
+        )
+
+        guard let pb = renderer.renderPixelBuffer(snapshot: snap, theme: theme, screenProfile: screen, drawKeepoutGuides: false),
+              let cg = renderer.makeCGImage(from: pb),
+              let jpg = renderer.encodeJPEG(from: cg, quality: 0.95) else {
+            fputs("Failed to render promo frame \(frame)\n", stderr)
+            exit(1)
+        }
+        let outURL = URL(fileURLWithPath: promoDir).appendingPathComponent(String(format: "frame_%04d.jpg", frame))
+        try jpg.write(to: outURL)
+    }
+    print("Wrote \(totalFrames) promo frames to \(promoDir)")
+    exit(0)
+}
+
 if let statesDir = parseArg("--dump-states") {
     let renderer = DashboardRenderer()
     let theme = DashboardTheme.fromSaved(parseArg("--theme") ?? "motosport") ?? .motoSport

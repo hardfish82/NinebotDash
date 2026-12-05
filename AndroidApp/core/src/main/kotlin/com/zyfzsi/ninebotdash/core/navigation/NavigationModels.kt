@@ -157,7 +157,9 @@ data class NavigationHUDState(
     val destX: Double = 0.0,
     val destY: Double = 0.0,
     val isDemoRoute: Boolean = false,
-    val simpleMode: Boolean = false
+    val simpleMode: Boolean = false,
+    val voiceRouteRevision: Int = 0,
+    val voiceStepIndex: Int? = null
 )
 
 object AmapKeyRedactor {

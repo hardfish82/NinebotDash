@@ -68,14 +68,16 @@ class AmapWebServiceClient(
             rawKey: String,
             centerGcj02: NavigationGeoPoint,
             zoom: Int = 16,
-            sizePx: Int = 512
+            sizePx: Int = 512,
+            scale: Int = 1
         ): String? {
             val key = normalizedKey(rawKey)
             if (key.isEmpty()) return null
             val z = max(3, min(17, zoom))
+            val s = if (scale >= 2) 2 else 1
             val loc = encodeQueryComponent(centerGcj02.amapLngLatString)
             val k = encodeQueryComponent(key)
-            return "$BASE_URL/v3/staticmap?key=$k&location=$loc&zoom=$z&size=${sizePx}*${sizePx}&scale=1"
+            return "$BASE_URL/v3/staticmap?key=$k&location=$loc&zoom=$z&size=${sizePx}*${sizePx}&scale=$s"
         }
 
         private fun encodeQueryComponent(value: String): String =
@@ -374,9 +376,10 @@ class AmapWebServiceClient(
         rawKey: String,
         centerGcj02: NavigationGeoPoint,
         zoom: Int = 16,
-        sizePx: Int = 512
+        sizePx: Int = 512,
+        scale: Int = 1
     ): ByteArray {
-        val urlStr = buildStaticMapUrl(rawKey, centerGcj02, zoom, sizePx)
+        val urlStr = buildStaticMapUrl(rawKey, centerGcj02, zoom, sizePx, scale)
             ?: throw AmapNavigationException("MISSING_KEY", "请先配置您自己的高德地图 Key")
         val bytes = httpGetBytes(URL(urlStr))
         val isPng = bytes.size > 16 &&

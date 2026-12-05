@@ -126,14 +126,17 @@ fun SettingsSheet(
     onRestartHttp: () -> Unit,
     onRequestBackgroundLocation: () -> Unit,
     onOpenBatteryOptimization: () -> Unit,
+    onAutoCheckUpdatesChange: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit,
     onOpenReleasesPage: () -> Unit,
     onShowWhatsNew: () -> Unit,
-    onShowWelcomeNotice: () -> Unit
+    onShowWelcomeNotice: () -> Unit,
+    vehicleConnectionContent: (@Composable () -> Unit)? = null
 ) {
     var ipDraft by remember(state.manualTargetIp) { mutableStateOf(state.manualTargetIp) }
     var portDraft by remember(state.httpPort) { mutableStateOf(state.httpPort.toString()) }
     var showDashboardModelPicker by remember { mutableStateOf(false) }
+    var selectedSection by remember { mutableStateOf(if (vehicleConnectionContent != null) 0 else 1) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isZeeho = state.dashboardModel.brand == DashboardBrand.ZEEHO
 
@@ -162,12 +165,53 @@ fun SettingsSheet(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                "设置",
+                "配置与设置",
                 color = DashColors.TextPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp,
                 modifier = Modifier.padding(start = 4.dp, bottom = 4.dp)
             )
+
+            if (vehicleConnectionContent != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("车辆与连接", "应用设置").forEachIndexed { idx, label ->
+                        val active = selectedSection == idx
+                        androidx.compose.material3.Surface(
+                            onClick = { selectedSection = idx },
+                            shape = DashShapes.Inner,
+                            color = if (active) DashColors.CyanMuted else DashColors.CardSurface,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (active) DashColors.Cyan.copy(alpha = 0.65f) else DashColors.CardBorder
+                            ),
+                            modifier = Modifier.weight(1f).height(40.dp)
+                        ) {
+                            androidx.compose.foundation.layout.Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxWidth().height(40.dp)
+                            ) {
+                                Text(
+                                    label,
+                                    color = if (active) DashColors.Cyan else DashColors.TextSecondary,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (vehicleConnectionContent != null && selectedSection == 0) {
+                vehicleConnectionContent()
+                Spacer(Modifier.height(24.dp))
+                return@Column
+            }
 
             // ── Feature hubs ────────────────────────────────────────────────
             SectionHeader("功能")
@@ -604,6 +648,15 @@ fun SettingsSheet(
                         )
                     }
                 }
+                RowDivider()
+                SwitchRow(
+                    title = "启动时自动检查更新",
+                    subtitle = "关闭后仅在手动点击上方「检查」时查询 GitHub 新版本",
+                    icon = Icons.Default.SystemUpdate,
+                    iconTint = DashColors.TextSecondary,
+                    checked = state.autoCheckUpdatesEnabled,
+                    onCheckedChange = onAutoCheckUpdatesChange
+                )
                 RowDivider()
                 ListRow(
                     title = "GitHub 发布页",

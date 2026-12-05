@@ -34,6 +34,7 @@ import kotlin.math.roundToInt
 class AndroidDashCanvas(
     private var canvas: Canvas,
     override var screen: DashScreenProfile = DashScreenProfile.FIVE_INCH,
+    private val fontFamily: Typeface = Typeface.SANS_SERIF,
     private val imageProvider: ((String) -> Bitmap?)? = null
 ) : DashCanvas {
 
@@ -549,29 +550,20 @@ class AndroidDashCanvas(
         return out
     }
 
-    companion object {
-        private val typefaceCache = EnumMap<DashFontWeight, Typeface>(DashFontWeight::class.java)
+    private val typefaceCache = EnumMap<DashFontWeight, Typeface>(DashFontWeight::class.java)
 
-        private fun typefaceFor(weight: DashFontWeight): Typeface {
-            typefaceCache[weight]?.let { return it }
-            val tf = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val numeric = when (weight) {
-                    DashFontWeight.MEDIUM -> 500
-                    DashFontWeight.SEMIBOLD -> 600
-                    DashFontWeight.BOLD -> 700
-                    DashFontWeight.HEAVY -> 900
-                }
-                Typeface.create(Typeface.SANS_SERIF, numeric, false)
-            } else {
-                when (weight) {
-                    DashFontWeight.MEDIUM -> Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                    DashFontWeight.SEMIBOLD -> Typeface.create("sans-serif-medium", Typeface.BOLD)
-                    DashFontWeight.BOLD -> Typeface.DEFAULT_BOLD
-                    DashFontWeight.HEAVY -> Typeface.create("sans-serif-black", Typeface.BOLD)
-                }
+    private fun typefaceFor(weight: DashFontWeight): Typeface = typefaceCache.getOrPut(weight) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val numeric = when (weight) {
+                DashFontWeight.MEDIUM -> 500
+                DashFontWeight.SEMIBOLD -> 600
+                DashFontWeight.BOLD -> 700
+                DashFontWeight.HEAVY -> 900
             }
-            typefaceCache[weight] = tf
-            return tf
+            Typeface.create(fontFamily, numeric, false)
+        } else {
+            val style = if (weight == DashFontWeight.MEDIUM) Typeface.NORMAL else Typeface.BOLD
+            Typeface.create(fontFamily, style)
         }
     }
 }

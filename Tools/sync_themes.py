@@ -19,6 +19,7 @@ Usage:
     python3 Tools/sync_themes.py           # Generate / sync all Swift & Android theme artifacts
     python3 Tools/sync_themes.py --check   # Exit non-zero if any generated file is out of date
 """
+from __future__ import annotations
 import argparse
 import os
 import re
@@ -156,6 +157,7 @@ ENUM_CASE_MAP = {
     "NavFrameStyle": {
         "seamlessVignette": "SEAMLESS_VIGNETTE",
         "sportBezel": "SPORT_BEZEL",
+        "clearMap": "CLEAR_MAP",
     },
     "MetricKind": {
         "tripDistance": "TRIP_DISTANCE",

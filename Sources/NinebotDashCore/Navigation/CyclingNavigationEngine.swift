@@ -52,6 +52,7 @@ public final class CyclingNavigationEngine {
     public var maxFreshFixAgeSeconds: Double = 5.0
 
     // Active route & pending planning state (kept strictly separate — never fabricates a (0,0) route)
+    private var routeRevision = 0
     private var activeRoute: NavigationRoute?
     private var pendingDestinationName: String = ""
     private var flattened: [FlattenedVertex] = []
@@ -80,6 +81,8 @@ public final class CyclingNavigationEngine {
         lock.withLock { activeRoute }
     }
 
+    public var currentRouteRevision: Int { lock.withLock { routeRevision } }
+
     public var currentStatus: NavigationStatus {
         lock.withLock { status }
     }
@@ -99,6 +102,7 @@ public final class CyclingNavigationEngine {
 
     public func startRoute(_ route: NavigationRoute, at uptime: Double = 0.0, isReroute: Bool = false) {
         lock.withLock {
+            routeRevision &+= 1
             activeRoute = route
             pendingDestinationName = ""
             travelMode = route.travelMode
@@ -510,7 +514,9 @@ public final class CyclingNavigationEngine {
                 destX: destPt.x,
                 destY: destPt.y,
                 isDemoRoute: false,
-                simpleMode: simpleMode
+                simpleMode: simpleMode,
+                voiceRouteRevision: routeRevision,
+                voiceStepIndex: hasValidCurrentFix ? activeStepIdx : nil
             )
             // Emit one-shot `.arrived` event for callers, then immediately clear active route & stop navigation.
             if status == .arrived {

@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
@@ -78,6 +79,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -137,7 +139,7 @@ import com.zyfzsi.ninebotdash.stream.NinebotP2pManager
 import java.util.Locale
 
 private enum class MainPrimaryTab(val label: String, val icon: ImageVector) {
-    DASHBOARD("仪表", Icons.Default.Speed),
+    RIDING("骑行", Icons.Default.Speed),
     THEMES("主题", Icons.Default.Palette)
 }
 
@@ -157,7 +159,7 @@ fun MainScreen(
     val context = LocalContext.current
     val state by runtime.uiState.collectAsState()
 
-    var primaryTab by rememberSaveable { mutableStateOf(MainPrimaryTab.DASHBOARD) }
+    var primaryTab by rememberSaveable { mutableStateOf(MainPrimaryTab.RIDING) }
     var showSettings by remember { mutableStateOf(false) }
     var showBleSettings by remember { mutableStateOf(false) }
     var openBlePairingDirectly by remember { mutableStateOf(false) }
@@ -169,8 +171,8 @@ fun MainScreen(
     var confirmResetTrip by remember { mutableStateOf(false) }
     val isZeeho = state.dashboardModel.brand == DashboardBrand.ZEEHO
 
-    BackHandler(enabled = primaryTab == MainPrimaryTab.THEMES) {
-        primaryTab = MainPrimaryTab.DASHBOARD
+    BackHandler(enabled = primaryTab != MainPrimaryTab.RIDING) {
+        primaryTab = MainPrimaryTab.RIDING
     }
 
     LaunchedEffect(isZeeho) {
@@ -212,208 +214,78 @@ fun MainScreen(
             )
         },
         bottomBar = {
-            if (primaryTab == MainPrimaryTab.DASHBOARD) {
-                StreamActionBar(state = state, onToggleStream = onToggleStream)
+            if (primaryTab == MainPrimaryTab.RIDING) {
+                StreamActionBar(
+                    state = state,
+                    onToggleStream = onToggleStream,
+                    onOpenNavigation = onOpenNavigation
+                )
             }
         }
     ) { padding ->
-        if (primaryTab == MainPrimaryTab.THEMES) {
-            ThemeGalleryPage(
-                selectedTheme = state.selectedTheme,
-                favoriteThemes = state.favoriteThemes,
-                currentDashboardModel = state.dashboardModel,
-                isActiveTab = true,
-                onApplyTheme = { runtime.selectTheme(it) },
-                onToggleFavorite = { runtime.toggleFavoriteTheme(it) },
-                onOpenUrl = onOpenUrl,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            )
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val latestUpdate = state.updateCheck.latestRelease
-                if (state.updateCheck.isUpdateAvailable && !state.updateCheck.bannerDismissed && latestUpdate != null) {
-                    UpdateNotificationBanner(
-                        release = latestUpdate,
-                        onOpenReleasePage = {
-                            onOpenUrl(AppUpdateChecker.sanitizedReleaseUrl(latestUpdate.releaseUrl))
-                        },
-                        onDismiss = { runtime.dismissUpdateBanner() }
-                    )
-                }
-
-                HeroCard(
-                    runtime = runtime,
-                    state = state,
-                    onOpenThemesTab = { primaryTab = MainPrimaryTab.THEMES }
-                )
-
-                StreamAlerts(
-                    state = state,
-                    onRetryPortRebind = { runtime.retryExclusivePortRebind() },
-                    onSwitchSuggestedModel = { runtime.setDashboardModel(it) }
-                )
-
-                if (state.favoriteThemes.isNotEmpty()) {
-                    FavoriteThemeQuickStrip(
-                        selected = state.selectedTheme,
-                        favorites = state.favoriteThemes,
-                        onSelect = { runtime.selectTheme(it) },
-                        onOpenGallery = { primaryTab = MainPrimaryTab.THEMES }
-                    )
-                }
-
-            SectionHeader("仪表连接方式")
-            DashboardLinkCard(
-                state = state,
-                onSelectLinkMode = { runtime.setLinkMode(it) },
-                onOpenP2pScanner = {
-                    if (!NinebotP2pManager.hasPermissions(context)) {
-                        onRequestP2pPermissions()
-                    }
-                    showP2pScanner = true
-                },
-                onReconnectLastP2p = {
-                    if (!NinebotP2pManager.hasPermissions(context)) {
-                        onRequestP2pPermissions()
-                    } else {
-                        runtime.reconnectLastP2p()
-                    }
-                },
-                onDisconnectP2p = { runtime.disconnectP2pGroup() },
-                onTrustCurrentP2p = { runtime.trustCurrentP2pGroup() }
-            )
-
-            LiveTelemetrySection(state = state)
-
-            SectionHeader("车辆与导航")
-            GroupCard {
-                NavigationRow(
-                    state = state,
-                    onOpenNavigation = onOpenNavigation,
-                    onSwitchToNavTheme = { runtime.selectTheme(DashboardTheme.NAV_HUD) },
-                    onStopNavigation = { runtime.stopNavigation() }
-                )
-                if (!isZeeho) {
-                    RowDivider()
-                    val openFirstTimePairingOrSettings: () -> Unit = {
-                        val needsSetup = !state.hasValidBleCredentials && !state.isBleActive
-                        if (needsSetup) {
-                            if (!AndroidBleTransport.hasPermissions(context)) {
-                                onRequestBlePermissions()
-                                openBlePairingDirectly = false
-                            } else {
-                                openBlePairingDirectly = true
-                            }
-                        } else {
-                            openBlePairingDirectly = false
-                        }
-                        showBleSettings = true
-                    }
-                    BleRow(
-                        state = state,
-                        onToggleBle = {
-                            if (state.hasValidBleCredentials || state.isBleActive) {
-                                if (!AndroidBleTransport.hasPermissions(context)) {
-                                    onRequestBlePermissions()
-                                    return@BleRow
-                                }
-                                runtime.toggleBleConnection()
-                            } else {
-                                openFirstTimePairingOrSettings()
-                            }
-                        },
-                        onOpenSettings = openFirstTimePairingOrSettings
-                    )
-                }
-                if (state.externalControllerConfig.enabled) {
-                    RowDivider()
-                    ExternalControllerRow(
-                        state = state,
-                        onToggleController = {
-                            if (!AndroidBleTransport.hasPermissions(context)) {
-                                onRequestBlePermissions()
-                                return@ExternalControllerRow
-                            }
-                            if (state.externalControllerConfig.isDeviceConfigured || state.isControllerActive) {
-                                runtime.toggleExternalControllerConnection()
-                            } else {
-                                showControllerSettings = true
-                            }
-                        },
-                        onOpenSettings = { showControllerSettings = true }
-                    )
-                }
-                RowDivider()
-                BatteryRow(state = state, onOpen = { showBatterySettings = true })
-            }
-
-            SectionHeader("工具")
-            GroupCard {
-                SwitchRow(
-                    title = "模拟骑行（驱动投屏）",
-                    subtitle = if (state.isDemoMode) {
-                        "正在用模拟数据驱动实车投屏，上车前请关闭"
-                    } else {
-                        "无车桌面测试投屏时开启；挑表盘可在顶部「主题」页试看"
-                    },
-                    icon = Icons.Default.Speed,
-                    iconTint = DashColors.Purple,
-                    accent = DashColors.Purple,
-                    checked = state.isDemoMode,
-                    onCheckedChange = { enabled ->
-                        if (!enabled) onRequestLocationPermissions()
-                        runtime.setDemoMode(enabled)
-                    }
-                )
-                if (state.isDemoMode) {
-                    RowDivider()
-                    SwitchRow(
-                        title = "氮气加速穿梭特效",
-                        subtitle = "加速波段自动演示全屏紫色流光穿梭与双侧爆闪灯带",
-                        icon = Icons.Default.Bolt,
-                        iconTint = DashColors.Purple,
-                        accent = DashColors.Purple,
-                        checked = state.nitroEnabled,
-                        onCheckedChange = { runtime.setNitroEnabled(it) }
-                    )
-                }
-                RowDivider()
-                ListRow(
-                    title = "里程清零",
-                    subtitle = "重置本次骑行里程与统计",
-                    icon = Icons.Default.RestartAlt,
-                    iconTint = DashColors.Amber,
-                    onClick = { confirmResetTrip = true }
-                )
-                RowDivider()
-                LogsRows(
-                    logs = state.logs,
-                    redactLogs = state.redactDiagnosticLogs,
-                    expanded = showLogs,
-                    onToggleExpand = { showLogs = !showLogs },
-                    onToggleRedact = { runtime.setRedactDiagnosticLogs(it) },
-                    onExportFile = onShareLogsFile,
-                    onCopyAll = { onCopyText("完整诊断日志", runtime.exportDiagnosticText()) },
-                    onClear = { runtime.clearLogs() }
+        when (primaryTab) {
+            MainPrimaryTab.THEMES -> {
+                ThemeGalleryPage(
+                    selectedTheme = state.selectedTheme,
+                    favoriteThemes = state.favoriteThemes,
+                    currentDashboardModel = state.dashboardModel,
+                    isActiveTab = true,
+                    onApplyTheme = { runtime.selectTheme(it) },
+                    onToggleFavorite = { runtime.toggleFavoriteTheme(it) },
+                    onOpenUrl = onOpenUrl,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
                 )
             }
+            MainPrimaryTab.RIDING -> {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val latestUpdate = state.updateCheck.latestRelease
+                    if (state.updateCheck.isUpdateAvailable && !state.updateCheck.bannerDismissed && latestUpdate != null) {
+                        UpdateNotificationBanner(
+                            release = latestUpdate,
+                            onOpenReleasePage = {
+                                onOpenUrl(AppUpdateChecker.sanitizedReleaseUrl(latestUpdate.releaseUrl))
+                            },
+                            onDismiss = { runtime.dismissUpdateBanner() }
+                        )
+                    }
 
-            Text(
-                "NinebotDash v${BuildConfig.VERSION_NAME}　开源免费，谨防倒卖",
-                color = DashColors.TextTertiary,
-                fontSize = 11.5.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp)
-            )
+                    HeroCard(
+                        runtime = runtime,
+                        state = state,
+                        onOpenThemesTab = { primaryTab = MainPrimaryTab.THEMES }
+                    )
+
+                    StreamAlerts(
+                        state = state,
+                        onRetryPortRebind = { runtime.retryExclusivePortRebind() },
+                        onSwitchSuggestedModel = { runtime.setDashboardModel(it) }
+                    )
+
+                    if (state.favoriteThemes.isNotEmpty()) {
+                        FavoriteThemeQuickStrip(
+                            selected = state.selectedTheme,
+                            favorites = state.favoriteThemes,
+                            onSelect = { runtime.selectTheme(it) },
+                            onOpenGallery = { primaryTab = MainPrimaryTab.THEMES }
+                        )
+                    }
+
+                    TripStatsCard(
+                        state = state,
+                        onRequestResetTrip = { confirmResetTrip = true }
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+                }
             }
         }
     }
@@ -537,6 +409,7 @@ fun MainScreen(
             onRestartHttp = { runtime.startPreviewServer() },
             onRequestBackgroundLocation = onRequestBackgroundLocation,
             onOpenBatteryOptimization = onOpenBatteryOptimization,
+            onAutoCheckUpdatesChange = { runtime.setAutoCheckUpdatesEnabled(it) },
             onCheckForUpdates = { runtime.checkForUpdates(manual = true) },
             onOpenReleasesPage = {
                 onOpenUrl(AppUpdateChecker.sanitizedReleaseUrl(state.updateCheck.latestRelease?.releaseUrl))
@@ -548,6 +421,138 @@ fun MainScreen(
             onShowWelcomeNotice = {
                 showSettings = false
                 runtime.reopenWelcomeNotice()
+            },
+            vehicleConnectionContent = {
+                SectionHeader("仪表连接方式")
+                DashboardLinkCard(
+                    state = state,
+                    onSelectLinkMode = { runtime.setLinkMode(it) },
+                    onOpenP2pScanner = {
+                        showSettings = false
+                        if (!NinebotP2pManager.hasPermissions(context)) {
+                            onRequestP2pPermissions()
+                        }
+                        showP2pScanner = true
+                    },
+                    onReconnectLastP2p = {
+                        if (!NinebotP2pManager.hasPermissions(context)) {
+                            onRequestP2pPermissions()
+                        } else {
+                            runtime.reconnectLastP2p()
+                        }
+                    },
+                    onDisconnectP2p = { runtime.disconnectP2pGroup() },
+                    onTrustCurrentP2p = { runtime.trustCurrentP2pGroup() }
+                )
+
+                SectionHeader("车辆硬件与传感器")
+                GroupCard {
+                    var hasAbove = false
+                    if (!isZeeho) {
+                        val openFirstTimePairingOrSettings: () -> Unit = {
+                            showSettings = false
+                            val needsSetup = !state.hasValidBleCredentials && !state.isBleActive
+                            if (needsSetup) {
+                                if (!AndroidBleTransport.hasPermissions(context)) {
+                                    onRequestBlePermissions()
+                                    openBlePairingDirectly = false
+                                } else {
+                                    openBlePairingDirectly = true
+                                }
+                            } else {
+                                openBlePairingDirectly = false
+                            }
+                            showBleSettings = true
+                        }
+                        BleRow(
+                            state = state,
+                            onToggleBle = {
+                                if (state.hasValidBleCredentials || state.isBleActive) {
+                                    if (!AndroidBleTransport.hasPermissions(context)) {
+                                        onRequestBlePermissions()
+                                        return@BleRow
+                                    }
+                                    runtime.toggleBleConnection()
+                                } else {
+                                    openFirstTimePairingOrSettings()
+                                }
+                            },
+                            onOpenSettings = openFirstTimePairingOrSettings
+                        )
+                        hasAbove = true
+                    }
+                    if (state.externalControllerConfig.enabled) {
+                        if (hasAbove) RowDivider()
+                        ExternalControllerRow(
+                            state = state,
+                            onToggleController = {
+                                if (!AndroidBleTransport.hasPermissions(context)) {
+                                    onRequestBlePermissions()
+                                    return@ExternalControllerRow
+                                }
+                                if (state.externalControllerConfig.isDeviceConfigured || state.isControllerActive) {
+                                    runtime.toggleExternalControllerConnection()
+                                } else {
+                                    showSettings = false
+                                    showControllerSettings = true
+                                }
+                            },
+                            onOpenSettings = {
+                                showSettings = false
+                                showControllerSettings = true
+                            }
+                        )
+                        hasAbove = true
+                    }
+                    if (hasAbove) RowDivider()
+                    BatteryRow(state = state, onOpen = {
+                        showSettings = false
+                        showBatterySettings = true
+                    })
+                }
+
+                SectionHeader("调试工具")
+                GroupCard {
+                    SwitchRow(
+                        title = "模拟骑行（驱动投屏）",
+                        subtitle = if (state.isDemoMode) {
+                            "正在用模拟数据驱动实车投屏，上车前请关闭"
+                        } else {
+                            "无车桌面测试投屏时开启；挑表盘可在顶部「主题」页试看"
+                        },
+                        icon = Icons.Default.Speed,
+                        iconTint = DashColors.Purple,
+                        accent = DashColors.Purple,
+                        checked = state.isDemoMode,
+                        onCheckedChange = { enabled ->
+                            if (!enabled) onRequestLocationPermissions()
+                            runtime.setDemoMode(enabled)
+                        }
+                    )
+                    if (state.isDemoMode) {
+                        RowDivider()
+                        SwitchRow(
+                            title = "氮气加速穿梭特效",
+                            subtitle = "加速波段自动演示全屏紫色流光穿梭与双侧爆闪灯带",
+                            icon = Icons.Default.Bolt,
+                            iconTint = DashColors.Purple,
+                            accent = DashColors.Purple,
+                            checked = state.nitroEnabled,
+                            onCheckedChange = { runtime.setNitroEnabled(it) }
+                        )
+                    }
+                    RowDivider()
+                    LogsRows(
+                        logs = state.logs,
+                        redactLogs = state.redactDiagnosticLogs,
+                        expanded = showLogs,
+                        onToggleExpand = { showLogs = !showLogs },
+                        onToggleRedact = { runtime.setRedactDiagnosticLogs(it) },
+                        onExportFile = onShareLogsFile,
+                        onCopyAll = { onCopyText("完整诊断日志", runtime.exportDiagnosticText()) },
+                        onClear = { runtime.clearLogs() }
+                    )
+                }
             }
         )
     }
@@ -576,6 +581,7 @@ fun MainScreen(
             onSaveAndValidateKey = { key, done -> runtime.saveAndValidateAmapKey(key, done) },
             onClearKey = { runtime.clearAmapKey() },
             onTravelModeChange = { runtime.setNavTravelMode(it) },
+            onVoiceChange = { runtime.setNavVoiceEnabled(it) },
             onSimpleModeChange = { runtime.setNavSimpleModeEnabled(it) },
             onDarkMapBackdropChange = { runtime.setNavDarkMapBackdropEnabled(it) },
             onDemoNavigationChange = { runtime.setDemoNavigationEnabled(it) },
@@ -1229,13 +1235,35 @@ private fun splitPower(watts: Double?): Pair<String, String> {
 }
 
 @Composable
-private fun LiveTelemetrySection(state: DashboardUiState) {
+private fun LiveTelemetrySection(
+    state: DashboardUiState,
+    onOpenTripStats: () -> Unit = {}
+) {
     val bleOn = state.bleState.isConnected
     val ctrlOn = state.controllerState.isConnected
     if (!bleOn && !ctrlOn) return
 
     SectionHeader("实时数据") {
-        Pill(if (bleOn) "车辆蓝牙" else state.externalControllerConfig.kind.shortBadge, DashColors.Cyan)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Pill(if (bleOn) "车辆蓝牙" else state.externalControllerConfig.kind.shortBadge, DashColors.Cyan)
+            Surface(
+                onClick = onOpenTripStats,
+                shape = RoundedCornerShape(999.dp),
+                color = DashColors.CardSurfaceHigh,
+                border = BorderStroke(1.dp, DashColors.CardBorder)
+            ) {
+                Text(
+                    "统计 ›",
+                    color = DashColors.TextSecondary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (bleOn) {
@@ -1613,7 +1641,11 @@ private fun LogsRows(
 /* -------------------------------------------------------------------------- */
 
 @Composable
-private fun StreamActionBar(state: DashboardUiState, onToggleStream: () -> Unit) {
+private fun StreamActionBar(
+    state: DashboardUiState,
+    onToggleStream: () -> Unit,
+    onOpenNavigation: () -> Unit
+) {
     val connecting = state.isAutoConnectingP2p && !state.isStreamingToNinebot
     val container by animateColorAsState(
         when {
@@ -1624,6 +1656,7 @@ private fun StreamActionBar(state: DashboardUiState, onToggleStream: () -> Unit)
         label = "ctaColor"
     )
     val content = if (state.isStreamingToNinebot) Color.White else DashColors.OnCyan
+    val navActive = state.isNavigationActive
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1637,30 +1670,65 @@ private fun StreamActionBar(state: DashboardUiState, onToggleStream: () -> Unit)
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)
     ) {
-        Button(
-            onClick = onToggleStream,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (connecting) {
-                CircularProgressIndicator(color = content, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("正在连接仪表…", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Spacer(Modifier.width(8.dp))
-                Text("点击取消", fontSize = 13.sp, color = content.copy(alpha = 0.7f))
-            } else {
-                Icon(
-                    if (state.isStreamingToNinebot) Icons.Default.Stop else Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    if (state.isStreamingToNinebot) "停止投屏" else "开始投屏到${state.dashboardModel.shortActionTitle}",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
+            Surface(
+                onClick = onOpenNavigation,
+                shape = RoundedCornerShape(18.dp),
+                color = if (navActive) DashColors.CyanMuted else DashColors.CardSurfaceHigh,
+                border = BorderStroke(
+                    1.dp,
+                    if (navActive) DashColors.Cyan.copy(alpha = 0.65f) else DashColors.CardBorder
+                ),
+                modifier = Modifier.height(56.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        Icons.Default.Navigation,
+                        contentDescription = "高德导航",
+                        tint = if (navActive) DashColors.Cyan else DashColors.TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        if (navActive) "导航中" else "导航",
+                        color = if (navActive) DashColors.Cyan else DashColors.TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                }
+            }
+            Button(
+                onClick = onToggleStream,
+                modifier = Modifier.weight(1f).height(56.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content)
+            ) {
+                if (connecting) {
+                    CircularProgressIndicator(color = content, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text("正在连接仪表…", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("点击取消", fontSize = 13.sp, color = content.copy(alpha = 0.7f))
+                } else {
+                    Icon(
+                        if (state.isStreamingToNinebot) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        if (state.isStreamingToNinebot) "停止投屏" else "投屏",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                }
             }
         }
     }
@@ -1669,6 +1737,237 @@ private fun StreamActionBar(state: DashboardUiState, onToggleStream: () -> Unit)
 /* -------------------------------------------------------------------------- */
 /*  Banners & dialogs                                                          */
 /* -------------------------------------------------------------------------- */
+
+@Composable
+private fun TripStatsCard(
+    state: DashboardUiState,
+    onRequestResetTrip: () -> Unit
+) {
+    val bleOn = state.bleState.isConnected
+    val ctrlOn = state.controllerState.isConnected
+    val ble = state.bleTelemetry
+    val ctrl = state.controllerTelemetry
+    val tripKm = (ble.tripDistanceKm ?: 0.0).coerceAtLeast(0.0)
+    val speedKmh = (ble.speedKmh ?: ctrl.speedKmh ?: 0.0).coerceAtLeast(0.0)
+    val powerW = ble.powerWatts ?: ctrl.powerWatts ?: 0.0
+    val batteryPct = state.resolvedBattery.percent ?: 0
+    val batteryVoltage = state.resolvedBattery.voltageVolts ?: ctrl.packVoltageVolts
+    val durationSec = (ble.tripDurationSec ?: 0.0).toDouble()
+    val avgKmh = if (durationSec > 10.0 && tripKm > 0.01) tripKm / (durationSec / 3600.0) else 0.0
+    val rangeKm = ble.preferredRangeKm(state.vehicleProfile.rangeMode)
+
+    SectionHeader("骑行统计") {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (bleOn || ctrlOn) {
+                Pill(if (bleOn) "车辆蓝牙" else state.externalControllerConfig.kind.shortBadge, DashColors.Cyan)
+            }
+            IconButton(
+                onClick = onRequestResetTrip,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(
+                    Icons.Default.RestartAlt,
+                    contentDescription = "里程清零",
+                    tint = DashColors.TextTertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+
+    GroupCard {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("本次里程", String.format(Locale.US, "%.2f", tripKm), Modifier.weight(1f), unit = "km", accent = DashColors.Cyan)
+                MetricTile("平均时速", if (avgKmh > 0.1) String.format(Locale.US, "%.1f", avgKmh) else "--", Modifier.weight(1f), unit = "km/h", accent = DashColors.Green)
+                MetricTile("当前速度", String.format(Locale.US, "%.1f", speedKmh), Modifier.weight(1f), unit = "km/h")
+            }
+            val batLabel = when {
+                state.resolvedBattery.percent != null && batteryVoltage != null ->
+                    "${if (state.resolvedBattery.isEstimated) "~" else ""}$batteryPct% · ${String.format(Locale.US, "%.1f", batteryVoltage)}V"
+                state.resolvedBattery.percent != null ->
+                    "${if (state.resolvedBattery.isEstimated) "~" else ""}$batteryPct%"
+                batteryVoltage != null ->
+                    "${String.format(Locale.US, "%.1f", batteryVoltage)}V"
+                else -> "--"
+            }
+            StatProgressBar(
+                label = "电量余量",
+                valueText = batLabel,
+                fraction = (batteryPct / 100f).coerceIn(0f, 1f),
+                color = DashColors.Green
+            )
+            StatProgressBar(
+                label = "车速负载",
+                valueText = "${String.format(Locale.US, "%.1f", speedKmh)} km/h",
+                fraction = (speedKmh / 65.0).toFloat().coerceIn(0f, 1f),
+                color = DashColors.Cyan
+            )
+            StatProgressBar(
+                label = if (powerW < -10.0) "能量回收" else "电机输出",
+                valueText = "${powerW.toInt()} W",
+                fraction = (kotlin.math.abs(powerW) / 3000.0).toFloat().coerceIn(0f, 1f),
+                color = if (powerW < -10.0) DashColors.Green else DashColors.Amber
+            )
+            if (rangeKm != null) {
+                StatProgressBar(
+                    label = "预估续航",
+                    valueText = "${String.format(Locale.US, "%.1f", rangeKm)} km",
+                    fraction = (rangeKm / 100.0).toFloat().coerceIn(0f, 1f),
+                    color = DashColors.Blue
+                )
+            }
+            if (bleOn && (ble.tirePressure.hasSamples || ble.tripDurationSec != null)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (ble.tirePressure.hasSamples) {
+                        val fp = ble.tirePressure.frontPressureBar?.let { String.format(Locale.US, "%.1f", it) } ?: "--"
+                        val ft = ble.tirePressure.frontTemperatureC?.let { String.format(Locale.US, "%.0f℃", it) } ?: ""
+                        val rp = ble.tirePressure.rearPressureBar?.let { String.format(Locale.US, "%.1f", it) } ?: "--"
+                        val rt = ble.tirePressure.rearTemperatureC?.let { String.format(Locale.US, "%.0f℃", it) } ?: ""
+                        MetricTile("前轮胎压", fp, Modifier.weight(1f), unit = ft, accent = DashColors.Cyan)
+                        MetricTile("后轮胎压", rp, Modifier.weight(1f), unit = rt, accent = DashColors.Cyan)
+                    }
+                    ble.tripDurationSec?.let { gDur ->
+                        val sec = kotlin.math.max(0, gDur.toInt())
+                        val durStr = if (sec >= 3600) {
+                            String.format(Locale.US, "%d:%02d:%02d", sec / 3600, (sec % 3600) / 60, sec % 60)
+                        } else {
+                            String.format(Locale.US, "%02d:%02d", sec / 60, sec % 60)
+                        }
+                        MetricTile("运行时长", durStr, Modifier.weight(1f), unit = "")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TripStatsSheet(
+    state: DashboardUiState,
+    onDismiss: () -> Unit,
+    onRequestResetTrip: () -> Unit
+) {
+    val ble = state.bleTelemetry
+    val ctrl = state.controllerTelemetry
+    val tripKm = (ble.tripDistanceKm ?: 0.0).coerceAtLeast(0.0)
+    val speedKmh = (ble.speedKmh ?: ctrl.speedKmh ?: 0.0).coerceAtLeast(0.0)
+    val powerW = ble.powerWatts ?: ctrl.powerWatts ?: 0.0
+    val batteryPct = state.resolvedBattery.percent ?: 0
+    val durationSec = (ble.tripDurationSec ?: 0.0).toDouble()
+    val avgKmh = if (durationSec > 10.0 && tripKm > 0.01) tripKm / (durationSec / 3600.0) else 0.0
+    val rangeKm = ble.preferredRangeKm(state.vehicleProfile.rangeMode)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = DashColors.BgObsidian
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text("骑行统计", color = DashColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismiss) {
+                    Text("完成", color = DashColors.Cyan, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricTile("本次里程", String.format(Locale.US, "%.2f", tripKm), Modifier.weight(1f), unit = "km", accent = DashColors.Cyan)
+                MetricTile("平均时速", if (avgKmh > 0.1) String.format(Locale.US, "%.1f", avgKmh) else "--", Modifier.weight(1f), unit = "km/h", accent = DashColors.Green)
+                MetricTile("当前速度", String.format(Locale.US, "%.1f", speedKmh), Modifier.weight(1f), unit = "km/h")
+            }
+
+            GroupCard {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("实时工况分布", color = DashColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    StatProgressBar(
+                        label = "电量余量",
+                        valueText = if (state.resolvedBattery.percent != null) "$batteryPct%" else "--",
+                        fraction = (batteryPct / 100f).coerceIn(0f, 1f),
+                        color = DashColors.Green
+                    )
+                    val speedFrac = (speedKmh / 65.0).toFloat().coerceIn(0f, 1f)
+                    StatProgressBar(
+                        label = "车速负载",
+                        valueText = "${String.format(Locale.US, "%.1f", speedKmh)} km/h",
+                        fraction = speedFrac,
+                        color = DashColors.Cyan
+                    )
+                    val powerFrac = (kotlin.math.abs(powerW) / 3000.0).toFloat().coerceIn(0f, 1f)
+                    StatProgressBar(
+                        label = if (powerW < -10.0) "能量回收" else "电机输出",
+                        valueText = "${powerW.toInt()} W",
+                        fraction = powerFrac,
+                        color = if (powerW < -10.0) DashColors.Green else DashColors.Amber
+                    )
+                    if (rangeKm != null) {
+                        val rangeFrac = (rangeKm / 100.0).toFloat().coerceIn(0f, 1f)
+                        StatProgressBar(
+                            label = "预估续航",
+                            valueText = "${String.format(Locale.US, "%.1f", rangeKm)} km",
+                            fraction = rangeFrac,
+                            color = DashColors.Blue
+                        )
+                    }
+                }
+            }
+
+            OutlinedButton(
+                onClick = onRequestResetTrip,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, DashColors.Amber.copy(alpha = 0.55f)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = DashColors.Amber)
+            ) {
+                Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("里程清零", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun StatProgressBar(label: String, valueText: String, fraction: Float, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = DashColors.TextSecondary, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+            Text(valueText, color = DashColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(DashColors.CardSurfaceHigh)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction.coerceAtLeast(0.02f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(color)
+            )
+        }
+    }
+}
 
 @Composable
 private fun UpdateNotificationBanner(
